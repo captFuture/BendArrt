@@ -1,4 +1,5 @@
 import './style.css'
+import { choosePens } from './core/colors'
 import { assignPens, Drawing, type PenMode } from './core/drawing'
 import { importDxf } from './core/dxf'
 import { gcodeName, usedPens, writeGcode, type GcodeStats } from './core/gcode'
@@ -61,6 +62,11 @@ const defaults = {
   /** Address of the machine. VITE_BENDARR in .env.local sets the default. */
   address: (import.meta.env.VITE_BENDARR as string | undefined) ?? '',
   slots: slotsOf(PEN_SETS[0].pens),
+  /** What selects the pen for a picture */
+  penChoice: 'brightness' as 'brightness' | 'color',
+  colorCount: 6,
+  /** The pens of the other `penChoice` */
+  otherSlots: null as Slot[] | null,
 }
 type Settings = typeof defaults
 
@@ -103,8 +109,11 @@ const view = new PaperView($<HTMLCanvasElement>('view'), scene)
 const currentStyle = () => (source?.kind === 'vector' ? 'vector' : settings.style)
 
 function penMode(): PenMode {
-  return currentStyle() === 'vector' ? 'color' : 'brightness'
+  return currentStyle() === 'vector' ? 'color' : settings.penChoice
 }
+
+/** The pen colors change the lines, not only their pens. */
+const matchesPicture = () => source?.kind === 'raster' && settings.penChoice === 'color'
 
 // Settings
 
@@ -252,8 +261,13 @@ function showStyle() {
       'Pen 1 draws the darkest parts of the picture, the last pen the lightest. The slider sets the brightness range of a pen.',
     color: 'Each color in the file gets the most similar pen.',
   }
-  $('pen-hint').textContent = t(hints[penMode()])
+  const matching = style !== 'vector' && settings.penChoice === 'color'
+  $('color-match').hidden = !matching
+  $('pen-hint').textContent = t(
+    matching ? 'Each area of the picture gets the pen with the most similar color.' : hints[penMode()],
+  )
   $('pens').classList.toggle('by-color', penMode() === 'color')
+  $('evenpens').hidden = penMode() === 'color'
 }
 
 const paperSelect = $<HTMLSelectElement>('paper')
@@ -332,8 +346,38 @@ $('evenpens').addEventListener('click', () => {
 function pensChanged() {
   storeSettings()
   renderPens()
-  redistribute()
+  applyPens()
 }
+
+function applyPens() {
+  if (matchesPicture()) restart()
+  else redistribute()
+}
+
+/** Selects the pens for the colors of the picture. */
+function findPens() {
+  if (source?.kind !== 'raster') return
+  const pixels = prepareImage(source.image, 200, Math.round((200 * settings.paperHeight) / settings.paperWidth))
+  settings.slots = slotsOf(choosePens(pixels, settings, settings.colorCount).map((pen) => pen.id))
+  penSet.value = ''
+  pensChanged()
+}
+
+const penChoice = $<HTMLSelectElement>('penChoice')
+penChoice.value = settings.penChoice
+penChoice.addEventListener('change', () => {
+  settings.penChoice = penChoice.value as Settings['penChoice']
+  const slots = settings.otherSlots ?? settings.slots
+  settings.otherSlots = settings.slots
+  settings.slots = slots
+  penSet.value = ''
+  showStyle()
+  pensChanged()
+  if (settings.penChoice === 'color') findPens()
+  restart()
+})
+bindNumber('colorCount', findPens)
+$('find-pens').addEventListener('click', findPens)
 
 function showShares() {
   const total = settings.slots.reduce((sum, s) => sum + s.weight, 0) || 1
@@ -362,7 +406,7 @@ function renderPens() {
       swatch.addEventListener('change', () => {
         slot.pen = { ...slot.pen, color: swatch.value }
         storeSettings()
-        redistribute()
+        applyPens()
       })
     } else {
       swatch.style.background = slot.pen.color
@@ -434,14 +478,17 @@ function renderPens() {
   showShares()
 }
 
-function redistribute() {
-  segmentPens = assignPens(
+const choosePenOfLines = (share = 1) =>
+  assignPens(
     drawing,
     penMode(),
     settings.slots.map((s) => s.weight),
     settings.slots.map((s) => s.pen.color),
-    settings.share / 100,
+    share,
   )
+
+function redistribute() {
+  segmentPens = choosePenOfLines(settings.share / 100)
   view.redraw()
   updateStats()
 }
@@ -479,7 +526,8 @@ async function openFile(file: File) {
     showMessage(t('Not drawn: {0}.', next.vector.skipped.join(', ')))
   }
   showStyle()
-  restart()
+  if (matchesPicture()) findPens()
+  else restart()
 }
 
 function restart() {
@@ -553,6 +601,7 @@ function startRaster(image: ImageBitmap, widthMm: number, heightMm: number) {
     heightMm,
     tone: { brightness: settings.brightness, contrast: settings.contrast, sharpen: settings.sharpen },
     style: settings.style,
+    penColors: matchesPicture() ? settings.slots.map((s) => s.pen.color) : undefined,
     spiralSpacingMm: settings.spiralSpacing,
     params: {
       pxPerMm: PX_PER_MM,
@@ -582,10 +631,7 @@ function receive(message: WorkerMessage) {
     reference.height = message.height
     const ctx = reference.getContext('2d')!
     const image = ctx.createImageData(message.width, message.height)
-    for (let i = 0; i < message.gray.length; i++) {
-      image.data.fill(message.gray[i], i * 4, i * 4 + 3)
-      image.data[i * 4 + 3] = 255
-    }
+    image.data.set(message.rgba)
     ctx.putImageData(image, 0, 0)
     if (showReference) view.redraw()
     return
@@ -601,7 +647,7 @@ function receive(message: WorkerMessage) {
   if (message.done) {
     stopped()
   } else {
-    segmentPens = assignPens(drawing, penMode(), settings.slots.map((s) => s.weight), [])
+    segmentPens = choosePenOfLines()
     view.continue()
     showProgress(message.progress)
   }

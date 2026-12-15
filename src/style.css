@@ -90,6 +90,7 @@ canvas:active { cursor: grabbing; }
   .toolbar button { padding: 6px 8px; }
 }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#color-match { display: grid; gap: 10px; }
 #pens.by-color li > input[type='range'], #pens.by-color output { display: none; }
 dialog { width: min(460px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: inherit; }
 dialog::backdrop { background: rgb(29 35 39 / 0.4); }

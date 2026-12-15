@@ -22,6 +22,8 @@ export interface SquiggleParams {
   strokeLength: number
   seed: number
   maxLines: number
+  /** Draw only pixels with this pen, and give the lines its color. */
+  region?: { pens: Uint8Array; pen: number; color: number }
 }
 
 export interface Stroke {
@@ -38,6 +40,8 @@ const SQUARE_SIZE = 10
 const MAX_IDLE = 10
 /** Share of the darkness that stays undrawn. It prevents many very short strokes. */
 const REST = 0.05
+/** Brightness of pixels that are not in the region. It keeps the lines in the region. */
+const OUTSIDE = 600
 const DEG = Math.PI / 180
 
 /** Returns polylines in pixel coordinates. This function changes `gray`. */
@@ -45,6 +49,8 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
   const { data, width, height } = gray
   // `data` becomes lighter with each line. The pen selection uses this unchanged copy.
   const picture = data.slice()
+  const { region } = p
+  const inside = (at: number) => !region || region.pens[at] === region.pen
   const random = mulberry32(p.seed)
   const lineLength = Math.max(2, p.lineLengthMm * p.pxPerMm)
   const brush = Math.max(1, p.penWidthMm * p.pxPerMm)
@@ -52,7 +58,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
   const directions = squares ? 200 : 13
 
   // Apply the density to all pixels. An early stop leaves the light areas empty.
-  for (let i = 0; i < data.length; i++) data[i] = 255 - (255 - data[i]) * p.coverage
+  for (let i = 0; i < data.length; i++) data[i] = inside(i) ? 255 - (255 - data[i]) * p.coverage : 255
 
   const cols = Math.ceil(width / SQUARE_SIZE)
   const squareOf = (x: number, y: number) => Math.floor(y / SQUARE_SIZE) * cols + Math.floor(x / SQUARE_SIZE)
@@ -81,7 +87,8 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     let sum = 0
     let n = 0
     bresenham(x0, y0, x1, y1, (x, y) => {
-      sum += data[y * width + x]
+      const at = y * width + x
+      sum += inside(at) ? data[at] : OUTSIDE
       n++
       // Math.floor gives preference to longer lines at almost equal brightness.
       if (Math.floor(sum / n) < best) {
@@ -105,6 +112,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
         const py = steep ? y : y + k
         if (px < 0 || py < 0 || px >= width || py >= height) continue
         const at = py * width + px
+        if (!inside(at)) continue
         // The value can go above white. Then adjacent pixels get fewer lines.
         // With a limit at white, medium gray gets as many lines as black.
         data[at] += p.lighten
@@ -135,6 +143,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
 
   /** Mean brightness of the picture below a line */
   const toneOf = (x0: number, y0: number, x1: number, y1: number) => {
+    if (region) return region.color
     let sum = 0
     let n = 0
     bresenham(x0, y0, x1, y1, (x, y) => {
@@ -151,7 +160,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     const top = Math.floor(square / cols) * SQUARE_SIZE
     const w = Math.min(SQUARE_SIZE, width - left)
     const h = Math.min(SQUARE_SIZE, height - top)
-    const at = squares
+    const at = squares && !region
       ? Math.floor(random() * w * h)
       : darkestOf(Array.from({ length: w * h }, (_, i) => data[(top + Math.floor(i / w)) * width + left + (i % w)]))
     return (top + Math.floor(at / w)) * width + left + (at % w)

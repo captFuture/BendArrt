@@ -11,6 +11,8 @@ export interface SpiralParams {
   penWidthMm: number
   /** Distance between two turns */
   spacingMm: number
+  /** Color of each pixel. Without it, the lines get the brightness. */
+  colorAt?: (pixel: number) => number
 }
 
 /** The pen does not draw areas that are brighter than this. */
@@ -45,16 +47,18 @@ export function* spiral(gray: Gray, p: SpiralParams): Generator<Stroke> {
     advance()
     const [x, y] = point(radius)
     const inside = x >= 0 && y >= 0 && x < width && y < height
-    const brightness = inside ? data[Math.floor(y) * width + Math.floor(x)] : 255
+    const pixel = Math.floor(y) * width + Math.floor(x)
+    const brightness = inside ? data[pixel] : 255
     const amplitude = ((255 - brightness) / 255) * (spacing / 2)
     const a = point(radius + amplitude)
     advance()
     const b = point(radius - amplitude)
 
     const down = brightness < WHITE
-    const t = Math.min(255, Math.floor(brightness / TONE_STEP) * TONE_STEP + TONE_STEP / 2)
+    const step = Math.min(255, Math.floor(brightness / TONE_STEP) * TONE_STEP + TONE_STEP / 2)
+    const t = p.colorAt && down ? p.colorAt(pixel) : grayTone(step)
     if (stroke.length && (!down || t !== tone)) {
-      yield { points: stroke, tone: grayTone(tone), progress: radius / endRadius }
+      yield { points: stroke, tone, progress: radius / endRadius }
       yielded++
       stroke = []
     }
@@ -65,6 +69,6 @@ export function* spiral(gray: Gray, p: SpiralParams): Generator<Stroke> {
     }
     last = b
   }
-  if (stroke.length > 2) yield { points: stroke, tone: grayTone(tone), progress: 1 }
+  if (stroke.length > 2) yield { points: stroke, tone, progress: 1 }
   else if (yielded) yield { points: [], tone: 0, progress: 1 }
 }

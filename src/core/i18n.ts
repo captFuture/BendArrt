@@ -34,6 +34,11 @@ const GERMAN = {
   'New variant': 'Neue Variante',
   Pens: 'Stifte',
   'STABILO Pen 68, dark to light': 'STABILO Pen 68, dunkel nach hell',
+  'Pens by': 'Stifte nach',
+  'Brightness of the picture': 'Helligkeit im Bild',
+  'Colors of the picture': 'Farben im Bild',
+  'Number of colors': 'Anzahl der Farben',
+  'Find matching pens': 'Passende Stifte suchen',
   'Pen set': 'Farbset',
   'Add pen': 'Stift hinzufügen',
   'Equal ranges': 'Gleich verteilen',
@@ -74,6 +79,8 @@ const GERMAN = {
     'Größer als die Zeichenfläche des BendArr ({0} × {1} mm). GCODE lässt sich so nicht speichern.',
   'Pen 1 draws the darkest parts of the picture, the last pen the lightest. The slider sets the brightness range of a pen.':
     'Stift 1 zeichnet die dunkelsten Stellen im Bild, der letzte Stift die hellsten. Der Regler bestimmt, wie groß der Helligkeitsbereich eines Stifts ist.',
+  'Each area of the picture gets the pen with the most similar color.':
+    'Jede Fläche im Bild bekommt den Stift mit der ähnlichsten Farbe.',
   'Each color in the file gets the most similar pen.': 'Jede Farbe der Datei wird mit dem ähnlichsten Stift gezeichnet.',
   'Select …': 'Auswählen …',
   Grays: 'Grautöne',

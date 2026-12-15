@@ -16,18 +16,28 @@ export interface Tone {
 /** Calculates the brightness that humans see. max(r, g, b) makes pure red white. */
 export function toGray(rgba: Uint8ClampedArray, width: number, height: number, tone: Tone): Gray {
   const data = new Float32Array(width * height)
-  const factor = tone.contrast >= 0 ? 1 + tone.contrast / 50 : 1 + tone.contrast / 100
-  const offset = tone.brightness * 1.28
+  const change = toneChange(tone)
   for (let i = 0; i < data.length; i++) {
     const p = i * 4
     const luma = 0.2126 * rgba[p] + 0.7152 * rgba[p + 1] + 0.0722 * rgba[p + 2]
-    data[i] = clamp255((luma - 128) * factor + 128 + offset)
+    data[i] = change(luma)
   }
   const gray = { data, width, height }
   return tone.sharpen ? sharpen(gray) : gray
 }
 
-function sharpen({ data, width, height }: Gray): Gray {
+function toneChange({ brightness, contrast }: Tone): (value: number) => number {
+  const factor = contrast >= 0 ? 1 + contrast / 50 : 1 + contrast / 100
+  return (value) => clamp255((value - 128) * factor + 128 + brightness * 1.28)
+}
+
+/** Applies brightness and contrast to a color picture. */
+export function adjust(rgba: Uint8ClampedArray, tone: Tone): Uint8ClampedArray {
+  const change = toneChange(tone)
+  return rgba.map((value, i) => (i % 4 === 3 ? value : change(value)))
+}
+
+export function sharpen({ data, width, height }: Gray): Gray {
   const out = new Float32Array(data.length)
   for (let y = 0; y < height; y++) {
     const up = Math.max(0, y - 1) * width
