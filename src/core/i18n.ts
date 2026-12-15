@@ -45,6 +45,8 @@ const GERMAN = {
   Machine: 'Maschine',
   'Drawing mm/min': 'Zeichnen mm/min',
   'Travel mm/min': 'Leerfahrt mm/min',
+  'Reset to defaults': 'Auf Standardwerte zurücksetzen',
+  'Reset all settings and pens to the defaults?': 'Alle Einstellungen und Stifte auf die Standardwerte zurücksetzen?',
   'Send to BendArr …': 'An BendArr …',
   'Save G-code': 'GCODE speichern',
   'G-code, one file for each pen': 'GCODE, eine Datei pro Stift',
