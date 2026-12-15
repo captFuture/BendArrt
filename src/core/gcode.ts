@@ -1,7 +1,7 @@
 import type { Pen } from './pens'
 
 /**
- * Writes G-code for the Klipper macros of makelangelo_klipper (polardrawing/config/macros.cfg).
+ * Writes G-code for the Klipper macros of bendarr_klipper (polardrawing/config/macros.cfg).
  * Units are mm. The origin is the center of the drawing area. Y points down.
  * The format is the same as in gcodeout_klipper.pde, which operates correctly on the machine.
  */

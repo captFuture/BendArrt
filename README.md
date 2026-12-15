@@ -1,7 +1,7 @@
 # BendArrt
 
 BendArrt changes pictures, SVG files and DXF files into drawings for the BendArr.
-The BendArr is a polargraph that uses Klipper and `makelangelo_klipper`.
+The BendArr is a polargraph that uses a fork of Klipper.
 The app runs fully in the browser. It replaces HexaBotArt, which needs Processing.
 
 The app is for use on a PC. It sends the completed drawing to the BendArr through the network.
@@ -9,6 +9,26 @@ A PC calculates the drawings much faster than a Raspberry Pi.
 
 The user interface is available in English and German. English is the default.
 Click "EN" or "DE" at the top of the panel to change the language.
+
+## The BendArr project
+
+[Makelangelo](https://www.makelangelo.com/) inspired the design of the BendArr.
+The project has three repositories:
+
+| Repository | Function | Location |
+|---|---|---|
+| [BendArrt](https://github.com/captFuture/BendArrt) (this repository) | Makes the drawings for the machine. | PC |
+| [bendarr_mainsail](https://github.com/captFuture/bendarr_mainsail/tree/plotter), branch `plotter` | Controls the machine and shows the plotter G-code. | Pi |
+| [bendarr_klipper](https://github.com/captFuture/bendarr_klipper) | Moves the machine. This Klipper fork adds the polargraph kinematics. | Pi |
+
+A drawing goes through these steps:
+
+1. BendArrt changes a picture into G-code and sends it to the Pi.
+2. Klipper reads the G-code and moves the pen.
+3. Mainsail shows the drawing and its progress.
+
+To install the machine software, read the
+[polardrawing guide](https://github.com/captFuture/bendarr_klipper/blob/master/polardrawing/README.md) in `bendarr_klipper`.
 
 ## Use the app on a PC
 
@@ -59,7 +79,7 @@ VITE_BENDARR=192.168.x.y
 
 ## Optional: install the app on the Pi
 
-This step is not necessary. It is for a Pi that runs the polardrawing fork of Klipper and Mainsail.
+This step is not necessary. It is for the Pi that runs [bendarr_klipper](https://github.com/captFuture/bendarr_klipper) and [bendarr_mainsail](https://github.com/captFuture/bendarr_mainsail/tree/plotter).
 Then you can open the app from each device in the network, without Node.js and without an address.
 
 The Pi only supplies the page. The device that shows the page does the calculations.
@@ -127,14 +147,5 @@ To remove the app from the Pi:
 ## License
 
 GPL-3.0. The drawing styles come from
-[HexaBotArt](https://github.com/captFuture/HexaBotArt).
+[HexaBotArt](https://github.com/captFuture/HexaBotArt) and
 [Drawbot_image_to_gcode_v2](https://github.com/Scott-Cooper/Drawbot_image_to_gcode_v2).
-
-
-## Drawn on BendArr 
-
-A polargraph style drawing robot inspired by [Makelangelo](https://www.makelangelo.com/)
-
-Projects used
-[Klipper Polargraph fork](https://github.com/captFuture/bendarr_klipper).
-[Drawbot_image_to_gcode_v2](https://github.com/captFuture/bendarr_mainsail).
