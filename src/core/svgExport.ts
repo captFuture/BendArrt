@@ -8,10 +8,7 @@ export interface SvgOptions {
   border: boolean
 }
 
-/**
- * The drawing as SVG in mm, one layer per pen (Inkscape shows them as layers), in the order the
- * machine draws them.
- */
+/** Writes the drawing as SVG in mm, in drawing order. Inkscape shows one layer for each pen. */
 export function writeSvg(coords: ArrayLike<number>, segmentPens: Uint8Array, pens: Pen[], o: SvgOptions): string {
   const w = o.paperWidth
   const h = o.paperHeight

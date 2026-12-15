@@ -3,9 +3,8 @@ import type { Gray } from './image'
 import type { Stroke } from './squiggle'
 
 /**
- * Path finder "Spirale" (port of PFM_spiral.pde, after github.com/krummrey/SpiralFromImage):
- * one spiral from the center outwards that zigzags wider where the image is darker.
- * The pen of each part follows its brightness.
+ * Style "Spiral". This is a port of PFM_spiral.pde, from github.com/krummrey/SpiralFromImage.
+ * One spiral starts at the center. The zigzag is wider where the picture is darker.
  */
 export interface SpiralParams {
   pxPerMm: number
@@ -14,15 +13,15 @@ export interface SpiralParams {
   spacingMm: number
 }
 
-/** Brighter than this is left blank */
+/** The pen does not draw areas that are brighter than this. */
 const WHITE = 240
-/** Brightness steps kept per line, so the drawing is not cut into tiny pieces */
+/** Size of one brightness step. Large steps prevent very short lines. */
 const TONE_STEP = 16
 
 export function* spiral(gray: Gray, p: SpiralParams): Generator<Stroke> {
   const { data, width, height } = gray
   const spacing = Math.max(1, p.spacingMm * p.pxPerMm)
-  // Half a zigzag; a bit shorter than the pen is wide, so dark areas are covered
+  // Half a zigzag is narrower than the pen. Thus the lines cover dark areas.
   const step = Math.max(0.5, p.penWidthMm * 0.8 * p.pxPerMm)
   const cx = width / 2
   const cy = height / 2

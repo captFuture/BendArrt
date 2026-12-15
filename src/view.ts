@@ -2,7 +2,7 @@ import type { Drawing } from './core/drawing'
 
 export interface Scene {
   drawing: Drawing
-  /** One pen per shown line; its length is the number of lines shown */
+  /** The pen of each line. The length is the number of visible lines. */
   segmentPens: Uint8Array
   colors: string[]
   hidden: boolean[]
@@ -17,7 +17,7 @@ export interface Scene {
 
 const SEGMENTS_PER_FRAME = 25000
 
-/** Paper preview with zoom and pan. Lines are drawn in their real width and colors. */
+/** Paper preview with zoom and pan. It shows the true line width and colors. */
 export class PaperView {
   private ctx: CanvasRenderingContext2D
   private scale = 1
@@ -77,7 +77,7 @@ export class PaperView {
     const { paperWidth, paperHeight } = this.scene()
     const w = this.canvas.clientWidth
     const h = this.canvas.clientHeight
-    const top = 64 // room for the toolbar
+    const top = 64 // toolbar
     const bottom = 20
     this.scale = Math.max(0.01, Math.min((w - 40) / paperWidth, (h - top - bottom) / paperHeight))
     this.x = w / 2
@@ -96,7 +96,7 @@ export class PaperView {
     this.transform(f, cx - cx * f, cy - cy * f)
   }
 
-  /** Moves the current picture at once and draws it sharp again when the gesture ends. */
+  /** Moves the current picture immediately. Draws it again when the movement stops. */
   private transform(f: number, dx: number, dy: number) {
     this.job++
     this.fitted = false
@@ -152,7 +152,7 @@ export class PaperView {
     this.continue()
   }
 
-  /** Draws the lines that were added since the last call, in slices to keep the page responsive. */
+  /** Draws the new lines in small groups. Thus the page continues to respond. */
   continue() {
     const job = ++this.job
     const step = () => {
@@ -183,7 +183,7 @@ export function drawLines(ctx: CanvasRenderingContext2D, s: Scene, from: number,
   let i = from
   while (i < to) {
     const pen = s.segmentPens[i]
-    // Short paths, so that strokes crossing each other get darker like real ink
+    // With short paths, crossed lines become darker, as with real ink.
     const end = Math.min(to, i + 60)
     ctx.beginPath()
     let j = i
@@ -199,7 +199,7 @@ export function drawLines(ctx: CanvasRenderingContext2D, s: Scene, from: number,
   }
 }
 
-/** The frame is drawn with the first pen on the machine: the highest pen number. */
+/** The first pen (highest number) draws the frame. */
 export function drawBorder(ctx: CanvasRenderingContext2D, s: Scene) {
   if (!s.border || !s.segmentPens.length) return
   let first = 0
@@ -211,7 +211,7 @@ export function drawBorder(ctx: CanvasRenderingContext2D, s: Scene) {
   ctx.strokeRect(-s.paperWidth / 2, -s.paperHeight / 2, s.paperWidth, s.paperHeight)
 }
 
-/** The whole drawing as a picture, `pxPerMm` sharp (smaller if the picture would get too big). */
+/** Makes a picture of the full drawing. A very large picture gets a lower resolution. */
 export function renderPng(s: Scene, pxPerMm: number): Promise<Blob> {
   const scale = Math.min(pxPerMm, 8000 / Math.max(s.paperWidth, s.paperHeight))
   const canvas = document.createElement('canvas')

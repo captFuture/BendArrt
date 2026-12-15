@@ -1,9 +1,9 @@
 import type { Pen } from './pens'
 
 /**
- * G-code for the Klipper polardrawing macros (makelangelo_klipper, polardrawing/config/macros.cfg):
- * origin in the center of the drawing area, Y down, mm, absolute coordinates.
- * Same output format as HexaBotArt's gcodeout_klipper.pde, which is proven on the machine.
+ * Writes G-code for the Klipper macros of makelangelo_klipper (polardrawing/config/macros.cfg).
+ * Units are mm. The origin is the center of the drawing area. Y points down.
+ * The format is the same as in gcodeout_klipper.pde, which operates correctly on the machine.
  */
 export interface GcodeOptions {
   paperWidth: number
@@ -12,9 +12,9 @@ export interface GcodeOptions {
   travelFeed: number
   /** mm/min with the pen down */
   drawFeed: number
-  /** Frame around the paper, drawn with the first pen */
+  /** Frame around the paper. The first pen draws it. */
   border: boolean
-  /** Leave out moves that go nowhere. Off only to reproduce old files in tests. */
+  /** Remove moves without distance. Only tests for old files set this to false. */
   skipZeroMoves?: boolean
 }
 
@@ -24,17 +24,17 @@ export interface GcodeStats {
   travelMm: number
   penLifts: number
   toolChanges: number
-  /** Estimated machine time without homing and pen changes */
+  /** Estimated time without homing and pen changes */
   seconds: number
 }
 
-// From printer.cfg: max_accel, Klipper's default square_corner_velocity, and the time of one
-// PEN_UP/PEN_DOWN (smooth_steps * smooth_step_delay + smooth_settle_delay).
+// Values from printer.cfg: max_accel, square_corner_velocity (Klipper default)
+// and the time of one PEN_UP or PEN_DOWN.
 const ACCEL = 600
 const SQUARE_CORNER_VELOCITY = 5
 const PEN_MOVE_SECONDS = 0.7
 
-/** `pens[i]` is the pen of segment i. Pens are written from the highest number (light) down to 0. */
+/** `pens[i]` is the pen of line i. The highest pen number (light) comes first. */
 export function writeGcode(
   coords: ArrayLike<number>,
   segmentPens: Uint8Array,
@@ -126,12 +126,12 @@ export function writeGcode(
   return { text: out.join('\n') + '\n', stats }
 }
 
-/** Pens that have lines, in the order they are drawn. */
+/** Pens that have lines, in drawing order */
 export function usedPens(segmentPens: Uint8Array): number[] {
   return [...new Set(segmentPens)].sort((a, b) => b - a)
 }
 
-/** Plain ASCII and nothing that ends a Klipper command or breaks the quotes. */
+/** Keeps plain ASCII only. Other characters can break a Klipper command. */
 export function gcodeName(pen: Pen): string {
   const umlauts: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }
   return `${pen.id} ${pen.name}`
@@ -144,11 +144,11 @@ export function gcodeName(pen: Pen): string {
 }
 
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
-// "+ 0" turns -0 into 0 so it never prints as "-0.00"
+// "+ 0" changes -0 into 0. This prevents "-0.00".
 const snap = (v: number) => Math.round(v * 100) / 100 + 0
 const fmt = (v: number) => snap(v).toFixed(2)
 
-/** Move times with Klipper's cornering rule, without look-ahead over several short moves. */
+/** Calculates move times with the cornering rule of Klipper. It does not look ahead. */
 export class TimeEstimate {
   seconds = 0
   private previous: { ux: number; uy: number; length: number; v: number; entry: number } | null = null

@@ -2,23 +2,23 @@ import { grayTone } from './drawing'
 import type { Gray } from './image'
 
 /**
- * Path finders "Original" and "Quadrate" (ports of PFM_original.pde and PFM_squares.pde, based on
- * Scott Cooper's "Death to Sharpie"): start at a dark spot, keep moving along the darkest nearby
- * line and lighten what was drawn.
+ * Styles "Original" and "Squares". These are ports of PFM_original.pde and PFM_squares.pde.
+ * The method comes from "Death to Sharpie" by Scott Cooper.
+ * The pen starts at a dark spot and follows the darkest line near it.
+ * Each line makes the picture lighter at that position.
  */
 export interface SquiggleParams {
   variant: 'original' | 'squares'
-  /** Image resolution */
   pxPerMm: number
-  /** Real line width of the pen; this much of the image is lightened by one stroke */
+  /** Width of the pen line. Each line makes this width lighter. */
   penWidthMm: number
-  /** Longest single line */
+  /** Maximum length of one line */
   lineLengthMm: number
-  /** How much one stroke lightens the image (0..255). HexaBotArt: 50 */
+  /** Brightness that one line adds (0..255) */
   lighten: number
-  /** Line density, 0..1: share of the image darkness to draw */
+  /** Line density: share of the darkness to draw, 0..1 */
   coverage: number
-  /** Lines before the pen is lifted */
+  /** Maximum number of lines before a pen lift */
   strokeLength: number
   seed: number
   maxLines: number
@@ -27,23 +27,23 @@ export interface SquiggleParams {
 export interface Stroke {
   /** Pixel coordinates x, y, x, y, ... */
   points: number[]
-  /** Color 0xRRGGBB that decides the pen: one for the whole stroke or one per line */
+  /** Color 0xRRGGBB that selects the pen: one for the stroke, or one for each line */
   tone: number | number[]
   progress: number
 }
 
 const STROKES_TILL_FIRST_CHANGE = 190
 const SQUARE_SIZE = 10
-/** Lines a stroke may spend in finished squares; each new stroke costs a pen lift */
+/** Maximum number of lines in finished squares. Each new stroke causes a pen lift. */
 const MAX_IDLE = 10
-/** Share of the darkness left undrawn; the last bits are tiny strokes all over the paper */
+/** Share of the darkness that stays undrawn. It prevents many very short strokes. */
 const REST = 0.05
 const DEG = Math.PI / 180
 
-/** Yields polylines in pixel coordinates. Modifies `gray`. */
+/** Returns polylines in pixel coordinates. This function changes `gray`. */
 export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
   const { data, width, height } = gray
-  // `data` gets lighter with every stroke; the pens follow the untouched picture
+  // `data` becomes lighter with each line. The pen selection uses this unchanged copy.
   const picture = data.slice()
   const random = mulberry32(p.seed)
   const lineLength = Math.max(2, p.lineLengthMm * p.pxPerMm)
@@ -51,7 +51,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
   const squares = p.variant === 'squares'
   const directions = squares ? 200 : 13
 
-  // Scaled for the whole picture. Stopping early instead would leave the light areas empty.
+  // Apply the density to all pixels. An early stop leaves the light areas empty.
   for (let i = 0; i < data.length; i++) data[i] = 255 - (255 - data[i]) * p.coverage
 
   const cols = Math.ceil(width / SQUARE_SIZE)
@@ -63,7 +63,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     squareSums[square] += data[i]
     squareAreas[square]++
   }
-  /** What a square still lacks. Too many lines in one square do not make up for another one. */
+  /** Darkness that a square still needs. Excess lines in other squares do not decrease it. */
   const missing = (square: number) => Math.max(0, squareAreas[square] * 255 - squareSums[square])
   let darkness = 0
   for (let i = 0; i < squareSums.length; i++) darkness += missing(i)
@@ -83,7 +83,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     bresenham(x0, y0, x1, y1, (x, y) => {
       sum += data[y * width + x]
       n++
-      // Rounding down prefers longer lines when the brightness is about the same.
+      // Math.floor gives preference to longer lines at almost equal brightness.
       if (Math.floor(sum / n) < best) {
         best = sum / n
         nextX = x
@@ -105,8 +105,8 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
         const py = steep ? y : y + k
         if (px < 0 || py < 0 || px >= width || py >= height) continue
         const at = py * width + px
-        // May go past white: what one line covers too much, its neighbours get less. Cut off at
-        // white, medium gray would need as many lines as black.
+        // The value can go above white. Then adjacent pixels get fewer lines.
+        // With a limit at white, medium gray gets as many lines as black.
         data[at] += p.lighten
         const square = squareOf(px, py)
         darkness -= missing(square)
@@ -117,8 +117,8 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
   }
 
   /**
-   * Index of the lowest value, ignoring fractions. The search starts at a random place: from a
-   * fixed one, evenly dark areas would always fill up from the same side.
+   * Finds the lowest integer value.
+   * The search starts at a random position. A fixed start fills dark areas from one side.
    */
   const darkestOf = (values: ArrayLike<number>) => {
     const first = Math.floor(random() * values.length)
@@ -133,7 +133,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     return at
   }
 
-  /** Mean brightness of the picture under a line */
+  /** Mean brightness of the picture below a line */
   const toneOf = (x0: number, y0: number, x1: number, y1: number) => {
     let sum = 0
     let n = 0
@@ -144,7 +144,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     return grayTone(sum / n)
   }
 
-  /** Start of a stroke in the darkest square: its darkest pixel, or any pixel for "Quadrate" */
+  /** Finds the start of a stroke in the darkest square. "Squares" uses a random pixel there. */
   const darkestSpot = () => {
     const square = darkestOf(squareSums.map((sum, i) => sum / squareAreas[i]))
     const left = (square % cols) * SQUARE_SIZE
@@ -157,7 +157,7 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     return (top + Math.floor(at / w)) * width + left + (at % w)
   }
 
-  /** The square around a point is already lighter than the rest of the picture on average */
+  /** Is this square lighter than the mean of the picture? */
   const finished = (x: number, y: number) => {
     const square = squareOf(x, y)
     return squareSums[square] / squareAreas[square] > 255 - darkness / data.length
@@ -175,12 +175,12 @@ export function* squiggles(gray: Gray, p: SquiggleParams): Generator<Stroke> {
     const tones: number[] = []
     let idle = 0
     for (let s = 0; s < p.strokeLength && darkness > stopAt; s++) {
-      // Wandering on would take lines away from areas that are still too light on paper
+      // Stop here, because other areas need these lines.
       if (s > 0 && finished(x, y) && ++idle > MAX_IDLE) break
       let start: number
       let delta: number
       if (squares) {
-        // Integer division as in the Processing original; this makes the square pattern.
+        // The integer division makes the square pattern. Do not change it.
         start = 36 + (Math.sin((Math.floor(x / 9) + 46) * DEG) + Math.cos((Math.floor(y / 26) + 26) * DEG)) / DEG
         delta = 360 / directions
       } else {
@@ -232,7 +232,7 @@ export function bresenham(
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
 
-/** Small seeded random generator, so the same settings always give the same drawing. */
+/** Random generator with a seed. The same settings always give the same drawing. */
 export function mulberry32(seed: number) {
   let a = seed >>> 0
   return () => {

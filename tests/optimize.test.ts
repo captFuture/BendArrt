@@ -36,7 +36,7 @@ describe('path optimization', () => {
   it('draws across gaps of up to one pen width, but never joins dots', () => {
     const lines = Float32Array.from([0, 0, 10, 0, 20, 0.8, 10, 0.8, 30, 5, 40, 5])
     const result = optimizePath(lines, new Uint8Array(3), options)
-    // 10,0 -> 10,0.8 joined and the second line turned around, then a real gap
+    // The pen draws across the gap of 0.8 mm. It lifts at the large gap.
     expect([...result.coords].map((v) => +v.toFixed(2))).toEqual([0, 0, 10, 0, 10, 0, 10, 0.8, 10, 0.8, 20, 0.8, 30, 5, 40, 5])
     const dots = Float32Array.from([0, 0, 0.05, 0, 0.8, 0, 0.85, 0])
     expect(optimizePath(dots, new Uint8Array(2), options).pens).toHaveLength(2)
@@ -71,7 +71,7 @@ describe('hatching', () => {
       for (const t of [0.25, 0.5, 0.75]) {
         const x = x1 + (x2 - x1) * t
         const y = y1 + (y2 - y1) * t
-        // At most half a pen width over the edge, where the outline is
+        // The outline covers half a pen width.
         expect(Math.max(Math.abs(x), Math.abs(y))).toBeGreaterThan(9.4)
       }
       if (x1 !== drawing.coords[i * 4 - 2]) lifts++

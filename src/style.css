@@ -17,6 +17,9 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 header, footer { padding: 14px 18px; }
 header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
 footer { display: grid; gap: 8px; border-top: 1px solid var(--line); }
+.language { display: flex; margin-left: auto; margin-right: 10px; }
+.language button { border-color: transparent; background: none; padding: 4px 7px; font-size: 13px; color: var(--soft); }
+.language button[aria-pressed='true'] { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .panel { flex: 1; overflow-y: auto; scrollbar-width: thin; }
 h1 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
 h2 { margin: 0 0 2px; font-size: 14px; }
@@ -33,7 +36,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .primary:hover { background: #960a2e; border-color: #960a2e; }
 :focus-visible, .button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Not display:none, so the button stays reachable by keyboard */
+/* With display: none, the keyboard cannot reach the button. */
 .file { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .row { display: grid; grid-template-columns: 70px 1fr; align-items: center; }

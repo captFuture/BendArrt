@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite'
 
-// Relative base, so the built app also works from a subfolder (e.g. next to Mainsail on the Pi).
+// With a relative base, the app also runs from a subfolder.
 export default defineConfig({ base: './', worker: { format: 'es' } })
