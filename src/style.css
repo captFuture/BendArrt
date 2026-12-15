@@ -1,0 +1,99 @@
+:root {
+  --ink: #1d2327;
+  --soft: #5d676d;
+  --line: #d9dcda;
+  --panel: #fbfbf9;
+  --stage: #dfe2e0;
+  --accent: #b80e3a;
+  font: 14px/1.4 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+  color-scheme: light;
+  accent-color: var(--accent);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 340px 1fr; }
+aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+header, footer { padding: 14px 18px; }
+header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+footer { display: grid; gap: 8px; border-top: 1px solid var(--line); }
+.panel { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+h1 { margin: 0; font-size: 19px; letter-spacing: -0.01em; }
+h2 { margin: 0 0 2px; font-size: 14px; }
+h2 small { font-weight: 400; color: var(--soft); margin-left: 4px; }
+section { padding: 16px 18px; display: grid; gap: 10px; }
+section + section { border-top: 1px solid var(--line); }
+
+button, .button, select, input[type='number'], input[type='text'] {
+  font: inherit; color: inherit; background: #fff; border: 1px solid #bfc5c2; border-radius: 6px; padding: 6px 10px; min-width: 0;
+}
+button, .button { cursor: pointer; white-space: nowrap; }
+button:hover, .button:hover { border-color: var(--soft); }
+button:disabled { opacity: 0.45; cursor: default; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.primary:hover { background: #960a2e; border-color: #960a2e; }
+:focus-visible, .button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Not display:none, so the button stays reachable by keyboard */
+.file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.row { display: grid; grid-template-columns: 70px 1fr; align-items: center; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pair label { display: grid; gap: 3px; color: var(--soft); font-size: 13px; }
+.pair input { color: var(--ink); width: 100%; }
+.slider { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; }
+.slider output { color: var(--soft); font-variant-numeric: tabular-nums; }
+.slider input { grid-column: 1 / -1; width: 100%; margin: 0; }
+.check { display: flex; gap: 8px; align-items: center; }
+.check input { margin: 0; }
+.hint { margin: -6px 0 0; color: var(--soft); font-size: 12.5px; }
+.warning { margin: 0; padding: 8px 10px; border-radius: 6px; background: #fdebc8; color: #5c3a00; font-size: 13px; }
+
+#pens { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+#pens li { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 4px 8px; align-items: center; }
+#pens li > input[type='range'] { grid-column: 2; width: 100%; margin: 0; }
+#pens output { grid-column: 3 / -1; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; }
+#pens .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.25); }
+#pens input[type='color'].swatch { appearance: none; overflow: hidden; cursor: pointer; }
+#pens input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+#pens input[type='color']::-webkit-color-swatch { border: 0; }
+#pens li > input[type='text'] { grid-column: 2 / -1; }
+#pens button { padding: 5px 8px; }
+#pens li.off select { opacity: 0.45; }
+
+#stats { margin: 0; display: grid; grid-template-columns: auto auto; gap: 2px 12px; font-size: 13px; }
+#stats dt { color: var(--soft); }
+#stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+main { position: relative; min-width: 0; overflow: hidden; background: var(--stage); }
+main.drop { box-shadow: inset 0 0 0 4px var(--accent); }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; color: var(--soft); padding: 20px; }
+#empty strong { display: block; color: var(--ink); font-size: 20px; margin-bottom: 4px; }
+.toolbar, #progress { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 4px; }
+.toolbar { top: 10px; }
+.toolbar button { border-color: transparent; background: none; }
+.toolbar button:hover { background: #ecedea; }
+.toolbar button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.toolbar span { width: 1px; height: 20px; background: var(--line); }
+#progress { bottom: 16px; gap: 10px; padding: 6px 6px 6px 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#progress progress { width: 120px; }
+#message { position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%); margin: 0; max-width: 90%; padding: 10px 14px; border-radius: 8px; background: var(--ink); color: #fff; }
+
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: 55dvh auto; height: auto; }
+  main { order: -1; position: sticky; top: 0; z-index: 1; }
+  .panel { overflow: visible; }
+  .toolbar button { padding: 6px 8px; }
+}
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#pens.by-color li > input[type='range'], #pens.by-color output { display: none; }
+dialog { width: min(460px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: inherit; }
+dialog::backdrop { background: rgb(29 35 39 / 0.4); }
+dialog form { display: grid; gap: 12px; }
+dialog h2 { font-size: 17px; margin: 0; }
+dialog p { margin: 0; overflow-wrap: anywhere; }
+dialog label { display: grid; gap: 3px; color: var(--soft); font-size: 13px; }
+dialog label input { color: var(--ink); font-size: 14px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.actions [value='close'] { margin-right: auto; }
