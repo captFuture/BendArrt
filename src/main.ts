@@ -119,7 +119,7 @@ const matchesPicture = () => source?.kind === 'raster' && settings.penChoice ===
 
 function loadSettings(): Settings {
   try {
-    const stored = { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE) ?? '{}') }
+    const stored = { ...structuredClone(defaults), ...JSON.parse(localStorage.getItem(STORAGE) ?? '{}') }
     if (Array.isArray(stored.slots) && stored.slots.length) {
       // Old settings contain only German pen names.
       for (const slot of stored.slots) slot.pen = findPen(slot.pen.id) ?? slot.pen
@@ -128,7 +128,7 @@ function loadSettings(): Settings {
   } catch {
     // Use the defaults if the storage is not available.
   }
-  return { ...defaults }
+  return structuredClone(defaults)
 }
 
 function storeSettings() {
@@ -160,15 +160,15 @@ function findPageTexts() {
   return found
 }
 
-/** Functions that show the slider values */
-const showValues: (() => void)[] = []
+/** Functions that show the settings in the controls */
+const showSettings: (() => void)[] = []
 
 function showLanguage() {
   document.documentElement.lang = language()
   $('lang-en').ariaPressed = String(language() === 'en')
   $('lang-de').ariaPressed = String(language() === 'de')
   for (const { text, show } of pageTexts) show(t(text))
-  for (const show of showValues) show()
+  for (const show of showSettings) show()
   renderPapers()
   renderPenSets()
   showStyle()
@@ -195,15 +195,17 @@ type BooleanKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : nev
 function bindNumber(key: NumberKey, changed: () => void) {
   const input = $<HTMLInputElement>(key)
   const output = input.parentElement!.querySelector('output')
-  const show = () => {
+  const showOutput = () => {
     if (!output) return
     const unit = input.dataset.unit ?? ''
     output.textContent = unit === ' %' ? formatPercent(input.valueAsNumber) : formatNumber(input.valueAsNumber) + unit
   }
-  input.value = String(settings[key])
-  showValues.push(show)
+  showSettings.push(() => {
+    input.value = String(settings[key])
+    showOutput()
+  })
   input.addEventListener('input', () => {
-    show()
+    showOutput()
     if (input.value === '' || !input.checkValidity()) return
     settings[key] = input.valueAsNumber
     storeSettings()
@@ -213,7 +215,7 @@ function bindNumber(key: NumberKey, changed: () => void) {
 
 function bindBoolean(key: BooleanKey, changed: () => void) {
   const input = $<HTMLInputElement>(key)
-  input.checked = settings[key]
+  showSettings.push(() => (input.checked = settings[key]))
   input.addEventListener('change', () => {
     settings[key] = input.checked
     storeSettings()
@@ -243,7 +245,7 @@ bindNumber('drawFeed', updateStats)
 bindNumber('travelFeed', updateStats)
 
 const styleSelect = $<HTMLSelectElement>('style')
-styleSelect.value = settings.style
+showSettings.push(() => (styleSelect.value = settings.style))
 styleSelect.addEventListener('change', () => {
   settings.style = styleSelect.value as RasterStyle
   storeSettings()
@@ -364,7 +366,7 @@ function findPens() {
 }
 
 const penChoice = $<HTMLSelectElement>('penChoice')
-penChoice.value = settings.penChoice
+showSettings.push(() => (penChoice.value = settings.penChoice))
 penChoice.addEventListener('change', () => {
   settings.penChoice = penChoice.value as Settings['penChoice']
   const slots = settings.otherSlots ?? settings.slots
@@ -940,6 +942,19 @@ $('rotate').addEventListener('click', () => {
 $('reroll').addEventListener('click', () => {
   settings.seed = Math.floor(Math.random() * 2 ** 31)
   storeSettings()
+  restart()
+})
+
+$('reset').addEventListener('click', () => {
+  if (!confirm(t('Reset all settings and pens to the defaults?'))) return
+  // The language and the address of the machine stay.
+  const { language, address } = settings
+  Object.assign(settings, structuredClone(defaults), { language, address })
+  storeSettings()
+  paperSelect.value = ''
+  penSet.value = ''
+  showLanguage()
+  view.fit()
   restart()
 })
 

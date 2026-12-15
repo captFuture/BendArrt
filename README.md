@@ -52,6 +52,9 @@ Open the address that the terminal shows. The default address is `http://localho
 2. Select the paper, the style and the pens.
 3. Click "Save G-code" to save the file, or send the drawing to the BendArr.
 
+The app keeps your settings in the browser. Click "Reset to defaults" at the end of the panel to delete them.
+The language and the address of the machine stay.
+
 ### Send a drawing to the BendArr
 
 The PC and the BendArr must be in the same network.
