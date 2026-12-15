@@ -1,10 +1,11 @@
+import { t } from './i18n'
 import type { VectorShape, VectorSource } from './vector'
 
 /**
- * DXF reader (ASCII DXF, port of HexaBotArt's DxfParser.pde with some additions):
- * LINE, LWPOLYLINE, POLYLINE with bulges, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, HATCH and INSERT
- * of blocks (nested). Colors from the entity, its layer or its block. Units from $INSUNITS.
- * DXF has Y pointing up, so Y is flipped here.
+ * Reads ASCII DXF files. This is a port of DxfParser.pde from HexaBotArt.
+ * Entities: LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, HATCH, INSERT.
+ * The color comes from the entity, its layer or its block.
+ * Y points up in DXF, thus this file flips Y.
  */
 
 interface Pair {
@@ -20,7 +21,7 @@ interface Entity {
 type Matrix = [number, number, number, number, number, number]
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0]
-/** $INSUNITS to mm; unknown units are treated as mm */
+/** Converts $INSUNITS to mm. Unknown units are mm. */
 const UNITS: Record<number, number> = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 8: 0.0000254, 9: 0.0254, 10: 914.4, 13: 0.001, 14: 100 }
 const MAX_INSERT_DEPTH = 8
 
@@ -32,7 +33,7 @@ export function importDxf(text: string): VectorSource {
     if (!Number.isNaN(code)) pairs.push({ code, value: lines[i + 1].trim() })
   }
   if (!pairs.some((p) => p.code === 0 && p.value === 'SECTION')) {
-    throw new Error('Die Datei ist keine DXF-Datei im Textformat.')
+    throw new Error(t('The file is not a text DXF file.'))
   }
 
   const header = section(pairs, 'HEADER')
@@ -133,15 +134,14 @@ export function importDxf(text: string): VectorSource {
           break
         }
         default:
-          if (['TEXT', 'MTEXT', 'ATTRIB', 'ATTDEF'].includes(e.type)) skipped.add('Text (vorher in Linien umwandeln)')
-          else if (['DIMENSION', 'LEADER', 'MLEADER'].includes(e.type)) skipped.add('Bemaßungen')
+          if (['TEXT', 'MTEXT', 'ATTRIB', 'ATTDEF'].includes(e.type)) skipped.add(t('text (convert it to lines first)'))
+          else if (['DIMENSION', 'LEADER', 'MLEADER'].includes(e.type)) skipped.add(t('dimensions'))
           else if (['SOLID', '3DFACE', 'IMAGE', 'WIPEOUT'].includes(e.type)) skipped.add(e.type)
       }
     }
   }
   process(entities(section(pairs, 'ENTITIES')), IDENTITY, 0, 0)
 
-  // Flip Y: DXF counts upwards, paper and G-code downwards
   for (const shape of shapes) for (const path of shape.paths) for (let i = 1; i < path.length; i += 2) path[i] = -path[i]
   return { shapes, mmPerUnit, skipped: [...skipped] }
 }
@@ -192,7 +192,7 @@ function transform(points: number[], m: Matrix): number[] {
   return out
 }
 
-/** Steps on a circle of radius r, at most 1/1000 of r off the true circle, at least 8 per turn */
+/** Number of steps on a circle. The maximum error is 1/1000 of the radius. */
 function arcSteps(sweep: number): number {
   return Math.max(2, Math.ceil(Math.abs(sweep) / Math.min(Math.PI / 4, 2 * Math.acos(1 - 0.001))))
 }
@@ -240,7 +240,7 @@ function lwPolyline(e: Entity): number[] {
   return bulgePolyline(vertices, (num(e, 70) & 1) !== 0)
 }
 
-/** A bulge on a vertex makes the segment to the next vertex an arc: bulge = tan(angle / 4) */
+/** A bulge changes the line to the next vertex into an arc: bulge = tan(angle / 4). */
 function bulgePolyline(vertices: [number, number, number][], closed: boolean): number[] {
   if (!vertices.length) return []
   const out = [vertices[0][0], vertices[0][1]]
@@ -264,7 +264,7 @@ function bulgePolyline(vertices: [number, number, number][], closed: boolean): n
   return out
 }
 
-/** B-spline from its control points and knots (de Boor), or through its fit points */
+/** Calculates a B-spline from control points and knots (de Boor), or from its fit points. */
 function spline(e: Entity): number[] {
   const degree = num(e, 71, 3)
   const knots = e.pairs.filter((p) => p.code === 40).map((p) => parseFloat(p.value))
@@ -305,7 +305,7 @@ function spline(e: Entity): number[] {
   return out
 }
 
-/** Boundary loops of a HATCH: polyline loops and edge loops made of lines and arcs */
+/** Reads the boundary loops of a HATCH: polylines, lines and arcs. */
 function hatchLoops(e: Entity): number[][] {
   const p = e.pairs
   let i = p.findIndex((x) => x.code === 91)
@@ -346,20 +346,20 @@ function hatchLoops(e: Entity): number[][] {
           const arc = arcPoints(cx, cy, r, start, sweep)
           points.push(...(points.length ? arc.slice(2) : arc))
         } else {
-          // Ellipse and spline edges are not read; skip to the next loop
+          // This reader ignores ellipse and spline edges.
           while (i < p.length && p[i].code !== 92 && p[i].code !== 97) i++
           break
         }
       }
     }
     if (points.length >= 4) loops.push(points)
-    // Skip source object references etc. up to the next loop
+    // Skip the source object references.
     while (i < p.length && p[i].code !== 92 && loop < count - 1) i++
   }
   return loops
 }
 
-/** AutoCAD Color Index: exact for 1-9 and the greys, a hue sweep for the rest (as in HexaBotArt) */
+/** AutoCAD Color Index. Colors 1-9 and the grays are exact. The other colors are approximate. */
 export function aciColor(aci: number): number {
   const basic = [0, 0xff0000, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0xff00ff, 0x000000, 0x414141, 0x808080]
   if (aci >= 1 && aci <= 9) return basic[aci]

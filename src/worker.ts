@@ -12,14 +12,17 @@ export interface Job {
   style: RasterStyle
   params: Omit<SquiggleParams, 'variant'>
   spiralSpacingMm: number
-  /** Size of the drawn area in mm; the drawing is centered on 0/0 */
+  /** Size of the drawing in mm, centered on 0/0 */
   widthMm: number
   heightMm: number
 }
 
 export type WorkerMessage =
   | { type: 'reference'; gray: Uint8ClampedArray; width: number; height: number }
-  /** Polylines in mm, one after another; `lengths` holds the number of points of each, `tones` one color per line */
+  /**
+   * `points` contains all polylines in mm. `lengths` gives the points of each polyline.
+   * `tones` gives one color for each line.
+   */
   | { type: 'strokes'; points: Float32Array; lengths: number[]; tones: number[]; progress: number; done: boolean }
 
 const post = (message: WorkerMessage, transfer: Transferable[] = []) =>

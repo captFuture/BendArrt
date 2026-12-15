@@ -1,27 +1,28 @@
+import { t } from './core/i18n'
 import { flattenPath } from './core/svgPath'
 import type { VectorShape, VectorSource } from './core/vector'
 
 const SHAPES = 'path, rect, circle, ellipse, line, polyline, polygon'
-/** Content of these is only drawn through a reference, if at all */
+/** The browser shows these elements only through a reference, or not at all. */
 const NOT_DRAWN = 'defs, clipPath, mask, pattern, marker, symbol'
-/** Flattening accuracy, as a share of the drawing's size */
+/** Maximum curve error, as a share of the drawing size */
 const TOLERANCE = 1 / 6000
 const PX_TO_MM = 25.4 / 96
 
 /**
- * Reads an SVG with the help of the browser: it resolves CSS, inherited styles, units and
- * transforms. The file is shown invisibly in the page for that, without scripts.
+ * Reads an SVG file. The browser calculates CSS, units and transforms.
+ * For this, the page contains the SVG for a short time. The SVG is not visible and has no scripts.
  */
 export function importSvg(text: string): VectorSource {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   const root = doc.documentElement
   if (doc.querySelector('parsererror') || root.localName !== 'svg') {
-    throw new Error('Die Datei ist kein gültiges SVG.')
+    throw new Error(t('The file is not a valid SVG.'))
   }
   sanitize(root)
   expandUses(root)
 
-  // Without width/height the browser would show it at 300 × 150 px
+  // Without a width and height, the browser uses 300 × 150 px.
   const viewBox = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number)
   if (viewBox?.length === 4) {
     if (!root.hasAttribute('width')) root.setAttribute('width', String(viewBox[2]))
@@ -41,15 +42,15 @@ export function importSvg(text: string): VectorSource {
 }
 
 function read(svg: SVGSVGElement): VectorSource {
-  // getScreenCTM gives an SVGMatrix, which can not transform points everywhere
+  // getScreenCTM returns an SVGMatrix. Some browsers cannot transform points with it.
   const screen = svg.getScreenCTM()
   const toRoot = screen ? DOMMatrix.fromMatrix(screen).inverse() : null
-  if (!toRoot) throw new Error('Das SVG lässt sich nicht darstellen.')
+  if (!toRoot) throw new Error(t('The browser cannot show this SVG.'))
   const elements = [...svg.querySelectorAll<SVGGeometryElement>(SHAPES)].filter(
     (el) => !el.parentElement?.closest(NOT_DRAWN) && el.checkVisibility({ visibilityProperty: true }),
   )
 
-  // Size of everything first, for the flattening accuracy
+  // The curve tolerance needs the size of the full drawing.
   const matrices = elements.map((el) => {
     const m = el.getScreenCTM()
     return toRoot.multiply(m ? DOMMatrix.fromMatrix(m) : new DOMMatrix())
@@ -83,7 +84,7 @@ function read(svg: SVGSVGElement): VectorSource {
     try {
       polylines = flattenPath(pathData(el), tolerance / scale)
     } catch {
-      skipped.add('fehlerhafte Pfade')
+      skipped.add(t('damaged paths'))
       return
     }
     const paths = polylines.map(({ points }) => {
@@ -98,14 +99,14 @@ function read(svg: SVGSVGElement): VectorSource {
     if (paths.length) shapes.push({ paths, stroke, fill, evenOdd: style.fillRule === 'evenodd' })
   })
 
-  if (svg.querySelector('text')) skipped.add('Text (vorher in Pfade umwandeln)')
-  if (svg.querySelector('image')) skipped.add('eingebettete Bilder')
-  // Shapes are in the user units of the root (its viewBox); the screen matrix gives their size in CSS px
+  if (svg.querySelector('text')) skipped.add(t('text (convert it to paths first)'))
+  if (svg.querySelector('image')) skipped.add(t('embedded pictures'))
+  // The shapes use viewBox units. The screen matrix gives their size in CSS px.
   const unitPx = Math.sqrt(Math.abs(screen!.a * screen!.d - screen!.b * screen!.c)) || 1
   return { shapes, mmPerUnit: unitPx * PX_TO_MM, skipped: [...skipped] }
 }
 
-/** Path data for every basic shape, so one parser handles all of them */
+/** Changes each basic shape into path data. */
 function pathData(el: SVGGeometryElement): string {
   const n = (v: SVGAnimatedLength) => v.baseVal.value
   if (el instanceof SVGPathElement) return el.getAttribute('d') ?? ''
@@ -138,13 +139,13 @@ function pathData(el: SVGGeometryElement): string {
 
 const colorContext = document.createElement('canvas').getContext('2d')!
 
-/** Computed stroke or fill as 0xRRGGBB, or null when nothing is painted */
+/** Gets the stroke or fill color as 0xRRGGBB. Returns null if there is no color. */
 function paint(el: Element, value: string, opacity: string): number | null {
   if (!value || value === 'none' || parseFloat(opacity) === 0) return null
   let color = value
   const ref = /^url\(["']?#([^"')]+)["']?\)/.exec(value)
   if (ref) {
-    // Gradient or pattern: use its first color
+    // Use the first color of a gradient or pattern.
     const target = el.ownerDocument.getElementById(ref[1])
     const stop = target?.querySelector('stop')
     color = stop ? getComputedStyle(stop).stopColor : '#000000'
@@ -159,7 +160,7 @@ function paint(el: Element, value: string, opacity: string): number | null {
   return (+parts[1] << 16) | (+parts[2] << 8) | +parts[3]
 }
 
-/** No scripts, event handlers or external content, before the SVG goes into the page */
+/** Removes scripts, event handlers and external content. Do this before the page shows the SVG. */
 function sanitize(root: Element) {
   root.querySelectorAll('script, foreignObject, iframe, object, embed, audio, video').forEach((el) => el.remove())
   for (const el of [root, ...root.querySelectorAll('*')]) {
@@ -171,7 +172,7 @@ function sanitize(root: Element) {
   }
 }
 
-/** Replaces every <use> by a copy of what it shows, so its shapes can be found like all others */
+/** Replaces each <use> element with a copy of its target. */
 function expandUses(root: Element) {
   const ns = 'http://www.w3.org/2000/svg'
   for (let round = 0; round < 8; round++) {

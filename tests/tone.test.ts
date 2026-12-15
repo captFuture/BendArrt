@@ -38,7 +38,7 @@ describe.each(['original', 'squares'] as const)('brightness in "%s"', (variant) 
     expect(Math.abs(drift)).toBeLessThan(H / 8)
   })
 
-  // Dark at the top on purpose: the old order gave the dark pen to the bottom
+  // The dark area is at the top. The old method gave the dark pen to the bottom.
   it('draws dark areas with darker pens and denser lines', () => {
     const lines = draw(variant, (_, y) => (y < 100 ? 20 : y < 200 ? 120 : 210))
     const bands = [0, 1, 2].map((b) => lines.filter((l) => l.y > b * 100 + 10 && l.y < b * 100 + 90))

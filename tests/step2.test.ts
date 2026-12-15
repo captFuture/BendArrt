@@ -20,14 +20,14 @@ describe('svg path', () => {
     expect(p.points).toEqual([0, 0, 1.5, 0.5, -1, -1])
     const [a] = flattenPath('M0 0a5 5 0 1010 0', 0.01)
     close(a.points.slice(-2), [10, 0])
-    // Large arc with sweep 0 from (0,0) to (10,0): half circle through (5, 5)
+    // Half circle from (0, 0) to (10, 0) through (5, 5)
     const ys = a.points.filter((_, i) => i % 2 === 1)
     expect(Math.max(...ys)).toBeCloseTo(5, 1)
   })
   it('keeps curves within the tolerance', () => {
     const [p] = flattenPath('M0 0 C0 10 10 10 10 0', 0.01)
     close(p.points.slice(-2), [10, 0])
-    // The top of this curve is at y = 7.5
+    // The top of this curve is at y = 7.5.
     expect(Math.max(...p.points.filter((_, i) => i % 2 === 1))).toBeCloseTo(7.5, 1)
     expect(p.points.length).toBeGreaterThan(20)
     const [q] = flattenPath('M0 0 Q5 10 10 0 T20 0', 0.01)
@@ -47,7 +47,7 @@ describe('fill', () => {
   const hole = [3, 3, 7, 3, 7, 7, 3, 7]
   it('finds inside parts with even-odd and nonzero', () => {
     expect(insideRuns([square, hole], 5, true)).toEqual([[0, 3], [7, 10]])
-    // Same direction: nonzero fills the hole
+    // The loops have the same direction, thus nonzero fills the hole.
     expect(insideRuns([square, hole], 5, false)).toEqual([[0, 10]])
   })
   const source = (fill: number): VectorSource => ({
@@ -69,14 +69,14 @@ describe('fill', () => {
     const black = layout(0x000000).drawing
     const gray = layout(0x808080).drawing
     const light = layout(0xc8c8c8).drawing
-    // Black: crossed lines 1 mm apart (10 + 10), each direction joined to one zigzag (9 + 9)
+    // Black: 10 + 10 crossed lines, 1 mm apart. 9 + 9 connections make two zigzags.
     expect(black.count).toBe(outline + 38)
     expect(gray.count - outline).toBeGreaterThan(3)
     expect(gray.count - outline).toBeLessThan(16)
-    // Light: dots, short dabs
+    // Light: dots
     expect(light.count - outline).toBeGreaterThan(4)
     expect(light.coords[outline * 4 + 2] - light.coords[outline * 4]).toBeCloseTo(0.05)
-    // Hatch lines stay inside and change direction
+    // The hatch lines stay in the shape and change direction.
     for (let i = outline; i < black.count; i++) {
       for (const v of black.coords.slice(i * 4, i * 4 + 4)) expect(Math.abs(v)).toBeLessThanOrEqual(5.0001)
     }
@@ -91,13 +91,12 @@ describe('pens', () => {
   it('picks the pen closest in color', () => {
     const colors = ['#00131a', '#e3000f', '#134094']
     expect([...assignPens(drawing, 'color', [1, 1, 1], colors)].slice(0, 3)).toEqual([0, 2, 1])
-    // With gray pens, grays go to the closest gray
     const grays = ['#00131a', '#949ca7', '#b2c6d8']
     expect([...assignPens(drawing, 'color', [1, 1, 1], grays)].slice(3)).toEqual([1, 2])
   })
   it('picks the pen by brightness band', () => {
     expect([...assignPens(drawing, 'brightness', [1, 1], [])]).toEqual([0, 0, 0, 1, 1])
-    // A narrow first band: only black and the very dark blue
+    // The narrow first range contains only black and very dark blue.
     expect([...assignPens(drawing, 'brightness', [1, 9], [])]).toEqual([0, 0, 1, 1, 1])
   })
   it('keeps only the share of lines asked for', () => {
@@ -150,7 +149,7 @@ describe('dxf', () => {
       [
         '0', 'CIRCLE', '10', '0', '20', '0', '40', '2',
         '0', 'ARC', '10', '0', '20', '0', '40', '1', '50', '0', '51', '90',
-        // Half circle from (0,0) to (2,0), bulge 1 goes below (y < 0 in DXF)
+        // Half circle from (0, 0) to (2, 0). Bulge 1 goes to y < 0 in DXF.
         '0', 'LWPOLYLINE', '90', '2', '70', '0', '10', '0', '20', '0', '42', '1', '10', '2', '20', '0',
         '0', 'INSERT', '2', 'B', '10', '100', '20', '0', '41', '2', '42', '2', '50', '90',
         '0', 'SPLINE', '71', '1', '72', '4', '40', '0', '40', '0', '40', '1', '40', '1', '73', '2',
@@ -165,12 +164,12 @@ describe('dxf', () => {
     const radius = (p: number[]) => Math.max(...p.map(Math.abs))
     expect(radius(circle)).toBeCloseTo(2)
     close(arc.slice(-2), [0, -1])
-    // Flipped: below in DXF is positive Y here
+    // The import flips Y, thus this value is positive.
     expect(Math.max(...bulge.filter((_, i) => i % 2 === 1))).toBeCloseTo(1)
     close(bulge.slice(-2), [2, 0])
     close(insert, [100, 0, 100, -2])
     close(spline.slice(-2), [4, -4])
-    expect(src.skipped).toEqual(['Text (vorher in Linien umwandeln)'])
+    expect(src.skipped).toEqual(['text (convert it to lines first)'])
   })
 
   it('rejects files that are no DXF', () => {
@@ -189,10 +188,11 @@ describe('svg export', () => {
       paperWidth: 100, paperHeight: 50, penWidth: 1, border: true,
     })
     expect(svg).toContain('width="100mm" height="50mm" viewBox="-50 -25 100 50"')
-    expect(svg.indexOf('68-22 preußischblau')).toBeLessThan(svg.indexOf('68-46 schwarz'))
+    expect(svg.indexOf('68-22 Prussian blue')).toBeGreaterThan(0)
+    expect(svg.indexOf('68-22 Prussian blue')).toBeLessThan(svg.indexOf('68-46 black'))
     expect(svg).toContain('<path d="M0 0L1 0L2 0"/>')
     expect(svg).toContain('<path d="M5 5L6 6"/>')
-    // Border only once, with the first pen
+    // Only the first pen draws the border.
     expect(svg.match(/<rect/g)).toHaveLength(2)
   })
 })

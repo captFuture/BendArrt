@@ -14,7 +14,7 @@ const options: GcodeOptions = {
   border: true,
 }
 
-/** Reads a G-code file back into segments (the border is left out, the writer adds it again). */
+/** Reads the lines from a G-code file. It ignores the border, because the writer adds it. */
 function parse(text: string) {
   const coords: number[] = []
   const pens: number[] = []
@@ -44,7 +44,7 @@ const commands = (text: string) => text.split(/\r?\n/).filter((l) => !/^;\((Drew
 
 function regenerate(text: string) {
   const { coords, pens, names } = parse(text)
-  // Old files contain only the pen name, so print just that.
+  // Old files contain only the pen name.
   const oldPens = Array.from({ length: 6 }, (_, i): Pen => ({ id: '', name: names[i] ?? '', color: '' }))
   return writeGcode(coords, pens, oldPens, { ...options, border: text.includes('Draw border'), skipZeroMoves: false })
 }
@@ -77,14 +77,16 @@ describe('gcode', () => {
     const assigned = Uint8Array.of(0, 0, 1, 1)
     const light = writeGcode(drawing.coords, assigned, pens, options, 1).text
     const dark = writeGcode(drawing.coords, assigned, pens, options, 0).text
-    expect(light).toContain('TOOL_CHANGE T=1 NAME="68-95 mittelgrau"')
+    expect(light).toContain('TOOL_CHANGE T=1 NAME="68-95 medium gray"')
     expect(light).toContain('Draw border')
     expect(dark).not.toContain('Draw border')
     expect(dark).not.toContain('T=1')
   })
 
   it('writes pen names in plain ASCII', () => {
-    expect(gcodeName(findPen('68-22')!)).toBe('68-22 preussischblau')
+    const pen = findPen('68-22')!
+    expect(gcodeName(pen)).toBe('68-22 Prussian blue')
+    expect(gcodeName({ ...pen, name: pen.german! })).toBe('68-22 preussischblau')
     expect(gcodeName({ id: 'x', name: 'a"b;c#', color: '' })).toBe('x a b c')
   })
 })
@@ -104,7 +106,7 @@ describe('squiggles', () => {
     pxPerMm: 2, penWidthMm: 1, lineLengthMm: 15, lighten: 100,
     coverage: 0.9, strokeLength: 500, seed: 3, maxLines: 100000,
   }
-  // White image with a black square in the middle
+  // White picture with a black square in the center
   const image = () => {
     const rgba = new Uint8ClampedArray(100 * 100 * 4).fill(255)
     for (let y = 30; y < 70; y++) for (let x = 30; x < 70; x++) rgba.fill(0, (y * 100 + x) * 4, (y * 100 + x) * 4 + 3)

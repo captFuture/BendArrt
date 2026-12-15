@@ -1,4 +1,4 @@
-/** Brightness image, 0 = black, 255 = white. */
+/** Brightness of each pixel: 0 = black, 255 = white */
 export interface Gray {
   data: Float32Array
   width: number
@@ -13,9 +13,7 @@ export interface Tone {
   sharpen: boolean
 }
 
-/**
- * Perceived brightness. (HexaBotArt used max(r,g,b), which treated pure red as white.)
- */
+/** Calculates the brightness that humans see. max(r, g, b) makes pure red white. */
 export function toGray(rgba: Uint8ClampedArray, width: number, height: number, tone: Tone): Gray {
   const data = new Float32Array(width * height)
   const factor = tone.contrast >= 0 ? 1 + tone.contrast / 50 : 1 + tone.contrast / 100

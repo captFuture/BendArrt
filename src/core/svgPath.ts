@@ -1,6 +1,6 @@
 /**
- * Turns SVG path data (the "d" attribute) into polylines. Curves and arcs are split into straight
- * lines that stay within `tolerance` of the true curve.
+ * Changes SVG path data (the "d" attribute) into polylines.
+ * `tolerance` is the maximum distance from the true curve.
  */
 export function flattenPath(d: string, tolerance: number): { points: number[]; closed: boolean }[] {
   const out: { points: number[]; closed: boolean }[] = []
@@ -10,7 +10,7 @@ export function flattenPath(d: string, tolerance: number): { points: number[]; c
   let y = 0
   let startX = 0
   let startY = 0
-  // Last control point, for the S and T shorthands
+  // Last control point, for the S and T commands
   let ctrlX = 0
   let ctrlY = 0
   let previous = ''
@@ -30,7 +30,7 @@ export function flattenPath(d: string, tolerance: number): { points: number[]; c
   while (r.more()) {
     const next = r.command()
     if (next) command = next
-    else if (!command) throw new Error('Pfad beginnt nicht mit einem Befehl')
+    else if (!command) throw new Error('The path does not start with a command')
     const rel = command === command.toLowerCase()
     const ox = rel ? x : 0
     const oy = rel ? y : 0
@@ -44,7 +44,7 @@ export function flattenPath(d: string, tolerance: number): { points: number[]; c
         startX = x
         startY = y
         current.push(x, y)
-        // Further pairs after M are lines
+        // More pairs after M are lines.
         command = rel ? 'l' : 'L'
         break
       }
@@ -96,7 +96,7 @@ export function flattenPath(d: string, tolerance: number): { points: number[]; c
         const ex = r.number() + ox
         const ey = r.number() + oy
         if (!current.length) current.push(x, y)
-        // A quadratic curve is a cubic with these control points
+        // Change the quadratic curve into a cubic curve.
         cubic(current, x, y, x + (2 / 3) * (x1 - x), y + (2 / 3) * (y1 - y), ex + (2 / 3) * (x1 - ex), ey + (2 / 3) * (y1 - ey), ex, ey, tolerance, 0)
         ctrlX = x1
         ctrlY = y1
@@ -127,7 +127,7 @@ export function flattenPath(d: string, tolerance: number): { points: number[]; c
         y = startY
         break
       default:
-        throw new Error(`Unbekannter Pfad-Befehl ${command}`)
+        throw new Error(`Unknown path command ${command}`)
     }
     previous = upper
     if (upper === 'Z') command = ''
@@ -142,7 +142,7 @@ function cubic(
   x2: number, y2: number, x3: number, y3: number,
   tolerance: number, depth: number,
 ) {
-  // Flat enough when both control points are close to the chord
+  // The curve is flat if the two control points are near the chord.
   const dx = x3 - x0
   const dy = y3 - y0
   const length = Math.hypot(dx, dy)
@@ -162,7 +162,7 @@ function cubic(
   cubic(out, mx, my, bcx, bcy, cx, cy, x3, y3, tolerance, depth + 1)
 }
 
-/** Elliptical arc, SVG 1.1 appendix F.6.5 (endpoint to center parameterization) */
+/** Elliptical arc, see SVG 1.1 appendix F.6.5 */
 function arc(
   out: number[], x1: number, y1: number, rx: number, ry: number, rotationDeg: number,
   large: boolean, sweep: boolean, x2: number, y2: number, tolerance: number,
@@ -208,7 +208,7 @@ function arc(
   out.push(x2, y2)
 }
 
-/** Reads SVG path data, including "1.5.5" (two numbers) and arc flags without separators. */
+/** Reads SVG path data. "1.5.5" is two numbers. Arc flags can have no separators. */
 class Reader {
   private at = 0
   constructor(private s: string) {}
@@ -235,7 +235,7 @@ class Reader {
   number(): number {
     this.skip()
     const m = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/.exec(this.s.slice(this.at, this.at + 40))
-    if (!m) throw new Error(`Zahl erwartet bei Zeichen ${this.at}`)
+    if (!m) throw new Error(`Number expected at character ${this.at}`)
     this.at += m[0].length
     return parseFloat(m[0])
   }
@@ -243,7 +243,7 @@ class Reader {
   flag(): boolean {
     this.skip()
     const c = this.s[this.at++]
-    if (c !== '0' && c !== '1') throw new Error(`Bogen-Flag erwartet bei Zeichen ${this.at}`)
+    if (c !== '0' && c !== '1') throw new Error(`Arc flag expected at character ${this.at}`)
     return c === '1'
   }
 }

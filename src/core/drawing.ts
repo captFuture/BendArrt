@@ -1,12 +1,12 @@
 /**
- * All pen-down line segments of a drawing in drawing order, in mm, origin in the center of the
- * paper, Y down (the same coordinates the G-code uses). A segment that does not start where the
- * previous one ended implies a pen lift and a travel move.
+ * The pen-down lines of a drawing, in drawing order.
+ * Units are mm. The origin is the center of the paper. Y points down.
+ * If a line does not start at the end of the previous line, the pen lifts.
  */
 export class Drawing {
-  /** x1, y1, x2, y2 per segment */
+  /** x1, y1, x2, y2 of each line */
   coords = new Float32Array(4 * 65536)
-  /** Color (0xRRGGBB) per segment that decides the pen, when pens are chosen by color or brightness */
+  /** Color (0xRRGGBB) of each line. It selects the pen. */
   tones = new Uint32Array(65536)
   count = 0
 
@@ -28,7 +28,7 @@ export class Drawing {
     this.count++
   }
 
-  /** Adds a polyline given as x, y, x, y, ... */
+  /** Points are x, y, x, y, ... */
   addPolyline(points: ArrayLike<number>, tone: number | ArrayLike<number> = 0) {
     for (let i = 2; i + 1 < points.length; i += 2) {
       const t = typeof tone === 'number' ? tone : tone[i / 2 - 1]
@@ -38,10 +38,9 @@ export class Drawing {
 }
 
 /**
- * How the pens are chosen:
- * - brightness: dark parts of the picture get the first pens, light parts the last ones; the
- *   weights set how wide the brightness range of each pen is
- * - color: the pen closest to the color of each line (SVG/DXF)
+ * How the app selects the pens:
+ * - brightness: The first pen draws the darkest parts. The weights set the range of each pen.
+ * - color: Each line gets the pen with the most similar color (SVG and DXF).
  */
 export type PenMode = 'brightness' | 'color'
 
@@ -60,7 +59,7 @@ export function assignPens(
   if (mode === 'brightness') {
     const total = weights.reduce((sum, w) => sum + w, 0) || 1
     let cumulative = 0
-    // Upper end of each pen's band on a 0..1 brightness scale
+    // Upper limit of each pen on a brightness scale of 0..1
     const bands = weights.map((w) => (cumulative += w / total))
     pick = (tone) => {
       const b = luminance(tone) / 240
@@ -68,7 +67,7 @@ export function assignPens(
       return pen < 0 ? weights.length - 1 : pen
     }
   } else {
-    // Perceived color distance; HexaBotArt's weighting drew pure blue with the black pen
+    // Lab distance agrees with human vision. RGB distance selects black for pure blue.
     const labs = colors.map((c) => lab(parseInt(c.slice(1, 7), 16)))
     pick = (tone) => {
       const [l, a, b] = lab(tone)
@@ -94,13 +93,12 @@ export function assignPens(
   return pens
 }
 
-/** Shortest run of one pen inside a connected line before it is given to the pen before it */
+/** Minimum number of connected lines for one pen */
 const MIN_RUN = 12
 
 /**
- * Where the brightness hovers around the border between two pens, the pen would change every few
- * millimetres, and every change costs a pen lift. Short runs inside a connected line keep the pen
- * of the run before them.
+ * Gives short runs to the previous pen.
+ * Without this, the pen changes frequently at a brightness limit. Each change causes a pen lift.
  */
 function smoothRuns(coords: Float32Array, pens: Uint8Array) {
   const connected = (i: number) => i > 0 && coords[i * 4] === coords[i * 4 - 2] && coords[i * 4 + 1] === coords[i * 4 - 1]
@@ -108,7 +106,7 @@ function smoothRuns(coords: Float32Array, pens: Uint8Array) {
   for (let i = 1; i <= pens.length; i++) {
     if (i < pens.length && pens[i] === pens[start] && connected(i)) continue
     const endsLine = i === pens.length || !connected(i)
-    // The last run of a line may stay short; it ends with the line anyway
+    // The last run can be short, because the pen lifts there.
     if (i - start < MIN_RUN && connected(start) && !endsLine) pens.fill(pens[start - 1], start, i)
     start = i
   }
@@ -118,7 +116,7 @@ export function luminance(rgb: number): number {
   return 0.2126 * (rgb >> 16) + 0.7152 * ((rgb >> 8) & 255) + 0.0722 * (rgb & 255)
 }
 
-/** sRGB 0xRRGGBB to CIE L*a*b* (D65) */
+/** Converts sRGB 0xRRGGBB to CIE L*a*b* (D65). */
 export function lab(rgb: number): [number, number, number] {
   const lin = (c: number) => {
     const v = c / 255

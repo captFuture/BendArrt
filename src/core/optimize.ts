@@ -1,21 +1,19 @@
 import { usedPens } from './gcode'
 
 /**
- * Reorders the lines of each pen to save time on the machine. Nothing is drawn differently:
- * - connected lines stay connected, but are drawn in the order (and direction) that keeps the
- *   next start close to the last end (nearest neighbour)
- * - a gap no wider than the pen is drawn across instead of lifting the pen. The round tips of the
- *   two line ends touch there already, and a lift costs 1.4 s.
+ * Sorts the lines of each pen to decrease the drawing time.
+ * - Connected lines stay connected. The next line starts near the end of the previous line.
+ * - The pen draws across gaps that are not wider than the pen. A pen lift takes 1.4 s.
  */
 export interface OptimizeOptions {
-  /** Largest gap in mm that is drawn across */
+  /** Maximum gap in mm that the pen draws across */
   join: number
-  /** Position of the pen before the first line */
+  /** Pen position before the first line */
   startX: number
   startY: number
 }
 
-/** Dots of a fill pattern are shorter than this; they stay separate */
+/** Maximum length of a dot in mm. Dots stay separate. */
 const DOT = 0.2
 
 export function optimizePath(
@@ -72,9 +70,9 @@ export function optimizePath(
 const segmentLength = (c: ArrayLike<number>, i: number) =>
   Math.hypot(c[i * 4 + 2] - c[i * 4], c[i * 4 + 3] - c[i * 4 + 1])
 
-/** The connected lines of one pen, with a grid over both ends of each for nearest-end searches. */
+/** The connected lines of one pen. A grid of their ends makes the search fast. */
 class Chains {
-  /** Segment numbers of all chains, one after the other */
+  /** Line numbers of all chains, in sequence */
   readonly segments: number[] = []
   /** Range of each chain in `segments` */
   readonly from: number[] = []
@@ -93,7 +91,7 @@ class Chains {
   private minX = 0
   private minY = 0
   private gridSize = 0
-  /** Linked list of ends per cell; end = chain * 2 + (1 for the last point) */
+  /** Linked list of ends in each cell. end = chain * 2, + 1 for the last point */
   private head = new Int32Array(0)
   private next = new Int32Array(0)
 
@@ -118,14 +116,14 @@ class Chains {
     this.buildGrid()
   }
 
-  /** First point of a chain, or its last one */
+  /** Gets the first or the last point of a chain. */
   end(chain: number, last: boolean): [number, number] {
     const at = last ? this.segments[this.to[chain] - 1] * 4 + 2 : this.segments[this.from[chain]] * 4
     return [this.coords[at], this.coords[at + 1]]
   }
 
   takeNearest(x: number, y: number): { chain: number; reversed: boolean } {
-    // With few chains left most cells are empty and the search gets slow
+    // Most cells become empty and make the search slow.
     if (this.left < this.gridSize / 4) this.buildGrid()
     const cx = Math.floor((x - this.minX) / this.cell)
     const cy = Math.floor((y - this.minY) / this.cell)
@@ -133,7 +131,7 @@ class Chains {
     let best = -1
     let bestDistance = Infinity
     for (let ring = 0; ring <= rings; ring++) {
-      // Everything in this ring is at least (ring - 1) cells away
+      // The minimum distance to this ring is (ring - 1) cells.
       if (best >= 0 && bestDistance <= ((ring - 1) * this.cell) ** 2 && ring > 0) break
       for (let row = Math.max(0, cy - ring); row <= Math.min(this.rows - 1, cy + ring); row++) {
         const edge = Math.abs(row - cy) === ring

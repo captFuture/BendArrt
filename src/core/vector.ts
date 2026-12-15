@@ -1,6 +1,6 @@
 import { Drawing, luminance } from './drawing'
 
-/** Vector artwork from an SVG or DXF file, in the file's own units, Y down. */
+/** Lines from an SVG or DXF file, in file units. Y points down. */
 export interface VectorShape {
   /** Polylines x, y, x, y, ... */
   paths: number[][]
@@ -12,21 +12,20 @@ export interface VectorShape {
 
 export interface VectorSource {
   shapes: VectorShape[]
-  /** Size of one file unit in mm, for "Originalgröße" */
+  /** Size of one file unit in mm */
   mmPerUnit: number
-  /** Things that are not drawn, for a message */
+  /** Items that the app does not draw, for a message */
   skipped: string[]
 }
 
 export interface LayoutOptions {
-  /** Area to fill, in mm, centered on 0/0 */
+  /** Available area in mm, centered on 0/0 */
   width: number
   height: number
-  /** Keep the size from the file instead of fitting it to the paper */
+  /** Keep the size from the file. */
   originalSize: boolean
-  /** Quarter turns clockwise */
+  /** Number of 90° turns, clockwise */
   rotation: number
-  /** Cover filled areas with hatching */
   fill: boolean
   hatchAngle: number
   penWidth: number
@@ -34,7 +33,7 @@ export interface LayoutOptions {
 
 export interface Layout {
   drawing: Drawing
-  /** Size of the artwork on paper, mm */
+  /** Size on the paper in mm */
   width: number
   height: number
 }
@@ -89,9 +88,8 @@ export function layoutVector(source: VectorSource, o: LayoutOptions): Layout {
   return { drawing, width: (turned ? h : w) * scale, height: (turned ? w : h) * scale }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Fill patterns (port of SvgFillPattern.pde): the brightness of the fill decides the pattern.
-// Very light: nothing. Light: dots. Middle: hatching. Dark: cross-hatching. Darker = denser.
+// Fill patterns (port of SvgFillPattern.pde). The brightness of the fill selects the pattern.
+// From light to dark: no pattern, dots, hatching, cross-hatching.
 
 const WHITE = 235
 const DOTS = 160
@@ -100,7 +98,7 @@ const HATCH = 85
 function hatch(drawing: Drawing, polygons: number[][], color: number, evenOdd: boolean, o: LayoutOptions) {
   const b = luminance(color)
   if (b >= WHITE) return
-  // Lines touch each other for black and are four pen widths apart near white
+  // For black, the lines touch. Near white, the distance is four pen widths.
   const spacing = o.penWidth * (1 + 3 * Math.min(1, b / WHITE))
   if (b >= DOTS) {
     dots(drawing, polygons, color, evenOdd, spacing)
@@ -111,15 +109,15 @@ function hatch(drawing: Drawing, polygons: number[][], color: number, evenOdd: b
 }
 
 /**
- * Parallel lines at `angle`, inside the polygons. Neighbouring lines are joined to a zigzag where
- * the connection stays inside the shape, because every pen lift costs more than a second.
- * Lines shorter than the pen is wide are left out: the outline covers them already.
+ * Draws parallel lines at `angle` in the polygons.
+ * It connects adjacent lines to a zigzag if the connection stays in the shape. This prevents pen lifts.
+ * It ignores lines that are shorter than the pen width, because the outline covers them.
  */
 function lines(drawing: Drawing, polygons: number[][], tone: number, evenOdd: boolean, spacing: number, angle: number, penWidth: number) {
   const a = (angle * Math.PI) / 180
   const cos = Math.cos(a)
   const sin = Math.sin(a)
-  // Turn the shape so the hatch lines become horizontal
+  // Turn the shape. Then the hatch lines are horizontal.
   const turned = polygons.map((poly) => {
     const out = new Array<number>(poly.length)
     for (let i = 0; i < poly.length; i += 2) {
@@ -137,7 +135,7 @@ function lines(drawing: Drawing, polygons: number[][], tone: number, evenOdd: bo
     }
     drawing.addPolyline(points, tone)
   }
-  // Zigzags that ended in the row before and can go on
+  // Zigzags from the previous row that can continue
   let open: number[][] = []
   for (let y = minY + spacing / 2; y <= maxY; y += spacing) {
     const between = open.length ? insideRuns(turned, y - spacing / 2, evenOdd) : []
@@ -178,7 +176,7 @@ function dots(drawing: Drawing, polygons: number[][], tone: number, evenOdd: boo
   for (let y = minY + spacing / 2; y <= maxY; y += spacing) {
     for (const [x0, x1] of insideRuns(polygons, y, evenOdd)) {
       for (let x = minX + Math.ceil((x0 - minX) / spacing) * spacing; x <= x1; x += spacing) {
-        // A short dab, so the pen really goes down
+        // The short line makes sure that the pen goes down.
         drawing.add(x, y, x + 0.05, y, tone)
       }
     }
@@ -197,7 +195,7 @@ function rangeY(polygons: number[][]): [number, number] {
   return [minY, maxY]
 }
 
-/** Parts of the horizontal line at `y` that are inside the polygons (each one closed implicitly). */
+/** Finds the parts of a horizontal line that are in the polygons. */
 export function insideRuns(polygons: number[][], y: number, evenOdd: boolean): [number, number][] {
   const hits: [number, number][] = []
   for (const poly of polygons) {

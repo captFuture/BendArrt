@@ -2,8 +2,9 @@ import './style.css'
 import { assignPens, Drawing, type PenMode } from './core/drawing'
 import { importDxf } from './core/dxf'
 import { gcodeName, usedPens, writeGcode, type GcodeStats } from './core/gcode'
+import { formatNumber, formatPercent, isText, language, setLanguage, t, type Language, type Text } from './core/i18n'
 import { optimizePath } from './core/optimize'
-import { findPen, PEN_SETS, STABILO_PEN_68, type Pen } from './core/pens'
+import { findPen, PEN_SETS, penName, STABILO_PEN_68, type Pen } from './core/pens'
 import { writeSvg } from './core/svgExport'
 import { layoutVector, type VectorSource } from './core/vector'
 import { fileExists, MachineError, machineFileName, machineStatus, moonrakerUrl, servedByMachine, upload } from './moonraker'
@@ -11,7 +12,7 @@ import { importSvg } from './svgImport'
 import { PaperView, renderPng, type Scene } from './view'
 import type { Job, RasterStyle, WorkerMessage } from './worker'
 
-// Drawing area of the machine (printer.cfg: draw_width, draw_height)
+// Drawing area of the machine (draw_width and draw_height in printer.cfg)
 const MACHINE = { width: 650, height: 950 }
 const PX_PER_MM = 2
 const PNG_PX_PER_MM = 6
@@ -20,7 +21,7 @@ const MAX_LINES = 1_500_000
 
 const PAPERS = [
   { name: '50 × 70 cm', width: 500, height: 700 },
-  { name: 'BendArr ganz, 65 × 95 cm', width: 650, height: 950 },
+  { name: 'Full BendArr, 65 × 95 cm', width: 650, height: 950 },
   { name: 'A2', width: 420, height: 594 },
   { name: 'A3', width: 297, height: 420 },
   { name: 'A4', width: 210, height: 297 },
@@ -36,6 +37,7 @@ const slotsOf = (ids: string[]): Slot[] =>
   ids.map((id) => ({ pen: findPen(id)!, weight: 100, hidden: false }))
 
 const defaults = {
+  language: 'en' as Language,
   paperWidth: 650,
   paperHeight: 950,
   margin: 0,
@@ -56,7 +58,7 @@ const defaults = {
   drawFeed: 1500,
   travelFeed: 3000,
   seed: 3,
-  /** Address of the machine. VITE_BENDARR in .env.local sets it for the dev server. */
+  /** Address of the machine. VITE_BENDARR in .env.local sets the default. */
   address: (import.meta.env.VITE_BENDARR as string | undefined) ?? '',
   slots: slotsOf(PEN_SETS[0].pens),
 }
@@ -64,8 +66,9 @@ type Settings = typeof defaults
 
 const STORAGE = 'bendarrt.settings'
 const settings = loadSettings()
+setLanguage(settings.language)
+const pageTexts = findPageTexts()
 
-/** What was opened: a picture, or lines from a vector file */
 type Source = { kind: 'raster'; image: ImageBitmap } | { kind: 'vector'; vector: VectorSource }
 
 let source: Source | null = null
@@ -97,22 +100,24 @@ const scene = (): Scene => ({
 })
 const view = new PaperView($<HTMLCanvasElement>('view'), scene)
 
-/** Style of the current source: one of the picture styles, or "vector" */
 const currentStyle = () => (source?.kind === 'vector' ? 'vector' : settings.style)
 
 function penMode(): PenMode {
   return currentStyle() === 'vector' ? 'color' : 'brightness'
 }
 
-// ---------------------------------------------------------------------------------------------
 // Settings
 
 function loadSettings(): Settings {
   try {
     const stored = { ...defaults, ...JSON.parse(localStorage.getItem(STORAGE) ?? '{}') }
-    if (Array.isArray(stored.slots) && stored.slots.length) return stored
+    if (Array.isArray(stored.slots) && stored.slots.length) {
+      // Old settings contain only German pen names.
+      for (const slot of stored.slots) slot.pen = findPen(slot.pen.id) ?? slot.pen
+      return stored
+    }
   } catch {
-    // Broken or blocked storage: start with the defaults
+    // Use the defaults if the storage is not available.
   }
   return { ...defaults }
 }
@@ -121,9 +126,59 @@ function storeSettings() {
   try {
     localStorage.setItem(STORAGE, JSON.stringify(settings))
   } catch {
-    // Private mode: settings just do not survive a reload
+    // Private mode does not keep settings.
   }
 }
+
+// Language
+
+/** Finds the fixed texts of the page. It must run before the app adds other texts. */
+function findPageTexts() {
+  const found: { text: Text; show: (text: string) => void }[] = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode as globalThis.Text
+    const content = node.data
+    const text = content.trim()
+    if (isText(text)) found.push({ text, show: (translated) => (node.data = content.replace(text, translated)) })
+  }
+  for (const name of ['title', 'aria-label', 'placeholder']) {
+    for (const element of document.querySelectorAll(`[${name}]`)) {
+      const text = element.getAttribute(name)!
+      if (isText(text)) found.push({ text, show: (translated) => element.setAttribute(name, translated) })
+    }
+  }
+  return found
+}
+
+/** Functions that show the slider values */
+const showValues: (() => void)[] = []
+
+function showLanguage() {
+  document.documentElement.lang = language()
+  $('lang-en').ariaPressed = String(language() === 'en')
+  $('lang-de').ariaPressed = String(language() === 'de')
+  for (const { text, show } of pageTexts) show(t(text))
+  for (const show of showValues) show()
+  renderPapers()
+  renderPenSets()
+  showStyle()
+  renderPens()
+  showPaperWarning()
+  updateStats()
+  $('message').hidden = true
+}
+
+for (const choice of ['en', 'de'] as const) {
+  $(`lang-${choice}`).addEventListener('click', () => {
+    settings.language = choice
+    setLanguage(choice)
+    storeSettings()
+    showLanguage()
+  })
+}
+
+// Controls
 
 type NumberKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings]
 type BooleanKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
@@ -132,10 +187,12 @@ function bindNumber(key: NumberKey, changed: () => void) {
   const input = $<HTMLInputElement>(key)
   const output = input.parentElement!.querySelector('output')
   const show = () => {
-    if (output) output.textContent = input.value.replace('.', ',') + (input.dataset.unit ?? '')
+    if (!output) return
+    const unit = input.dataset.unit ?? ''
+    output.textContent = unit === ' %' ? formatPercent(input.valueAsNumber) : formatNumber(input.valueAsNumber) + unit
   }
   input.value = String(settings[key])
-  show()
+  showValues.push(show)
   input.addEventListener('input', () => {
     show()
     if (input.value === '' || !input.checkValidity()) return
@@ -185,29 +242,37 @@ styleSelect.addEventListener('change', () => {
   restart()
 })
 
-/** Shows the controls that belong to the current style */
 function showStyle() {
   const style = currentStyle()
   document.querySelectorAll<HTMLElement>('[data-styles]').forEach((el) => {
     el.hidden = !el.dataset.styles!.split(' ').includes(style)
   })
-  const hints: Record<PenMode, string> = {
+  const hints: Record<PenMode, Text> = {
     brightness:
-      'Stift 1 zeichnet die dunkelsten Stellen im Bild, der letzte Stift die hellsten. Der Regler bestimmt, wie groß der Helligkeitsbereich eines Stifts ist.',
-    color: 'Jede Farbe der Datei wird mit dem ähnlichsten Stift gezeichnet.',
+      'Pen 1 draws the darkest parts of the picture, the last pen the lightest. The slider sets the brightness range of a pen.',
+    color: 'Each color in the file gets the most similar pen.',
   }
-  $('pen-hint').textContent = hints[penMode()]
+  $('pen-hint').textContent = t(hints[penMode()])
   $('pens').classList.toggle('by-color', penMode() === 'color')
 }
 
 const paperSelect = $<HTMLSelectElement>('paper')
-for (const paper of PAPERS) {
-  paperSelect.add(new Option(`${paper.name}, hoch`, `${paper.width}x${paper.height}`))
-  if (paper.height <= MACHINE.width) {
-    paperSelect.add(new Option(`${paper.name}, quer`, `${paper.height}x${paper.width}`))
+function renderPapers() {
+  const custom = paperSelect.value === 'custom'
+  paperSelect.replaceChildren()
+  for (const paper of PAPERS) {
+    const name = isText(paper.name) ? t(paper.name) : paper.name
+    paperSelect.add(new Option(t('{0}, portrait', name), `${paper.width}x${paper.height}`))
+    if (paper.height <= MACHINE.width) {
+      paperSelect.add(new Option(t('{0}, landscape', name), `${paper.height}x${paper.width}`))
+    }
   }
+  paperSelect.add(new Option(t('Custom size'), 'custom'))
+  const current = `${settings.paperWidth}x${settings.paperHeight}`
+  const known = [...paperSelect.options].some((option) => option.value === current)
+  paperSelect.value = known && !custom ? current : 'custom'
+  $('custom-paper').hidden = paperSelect.value !== 'custom'
 }
-paperSelect.add(new Option('Eigenes Format', 'custom'))
 paperSelect.addEventListener('change', () => {
   $('custom-paper').hidden = paperSelect.value !== 'custom'
   if (paperSelect.value === 'custom') return
@@ -219,28 +284,36 @@ paperSelect.addEventListener('change', () => {
   storeSettings()
   paperChanged()
 })
-const currentPaper = `${settings.paperWidth}x${settings.paperHeight}`
-paperSelect.value = [...paperSelect.options].some((o) => o.value === currentPaper) ? currentPaper : 'custom'
-$('custom-paper').hidden = paperSelect.value !== 'custom'
 
 function paperFits() {
   return settings.paperWidth <= MACHINE.width && settings.paperHeight <= MACHINE.height
 }
 
-function updatePaper() {
+function showPaperWarning() {
   const warning = $('paper-warning')
   warning.hidden = paperFits()
-  warning.textContent = `Größer als die Zeichenfläche des BendArr (${MACHINE.width} × ${MACHINE.height} mm). GCODE lässt sich so nicht speichern.`
+  warning.textContent = t(
+    'Larger than the drawing area of the BendArr ({0} × {1} mm). You cannot save G-code for this size.',
+    MACHINE.width,
+    MACHINE.height,
+  )
+}
+
+function updatePaper() {
+  showPaperWarning()
   view.fit()
   updateStats()
 }
 
-// ---------------------------------------------------------------------------------------------
 // Pens
 
 const penSet = $<HTMLSelectElement>('penset')
-penSet.add(new Option('Auswählen …', ''))
-PEN_SETS.forEach((set, i) => penSet.add(new Option(set.name, String(i))))
+function renderPenSets() {
+  const selected = penSet.value
+  penSet.replaceChildren(new Option(t('Select …'), ''))
+  PEN_SETS.forEach((set, i) => penSet.add(new Option(t(set.name), String(i))))
+  penSet.value = selected
+}
 penSet.addEventListener('change', () => {
   if (penSet.value === '') return
   settings.slots = slotsOf(PEN_SETS[+penSet.value].pens)
@@ -267,7 +340,7 @@ function showShares() {
   $('pens')
     .querySelectorAll('output')
     .forEach((output, i) => {
-      output.textContent = `${Math.round((settings.slots[i].weight / total) * 100)} %`
+      output.textContent = formatPercent((settings.slots[i].weight / total) * 100)
     })
 }
 
@@ -276,7 +349,7 @@ function renderPens() {
   list.replaceChildren()
   settings.slots.forEach((slot, i) => {
     const custom = !findPen(slot.pen.id)
-    const label = `Stift ${i + 1}`
+    const label = t('Pen {0}', i + 1)
     const item = document.createElement('li')
     item.classList.toggle('off', slot.hidden)
 
@@ -285,7 +358,7 @@ function renderPens() {
     if (swatch instanceof HTMLInputElement) {
       swatch.type = 'color'
       swatch.value = slot.pen.color
-      swatch.ariaLabel = `${label}: Farbe`
+      swatch.ariaLabel = t('{0}: color', label)
       swatch.addEventListener('change', () => {
         slot.pen = { ...slot.pen, color: swatch.value }
         storeSettings()
@@ -297,19 +370,19 @@ function renderPens() {
 
     const select = document.createElement('select')
     select.ariaLabel = label
-    for (const pen of STABILO_PEN_68) select.add(new Option(`${pen.id.slice(3)} ${pen.name}`, pen.id))
-    select.add(new Option('Anderer Stift …', 'eigen'))
-    select.value = custom ? 'eigen' : slot.pen.id
+    for (const pen of STABILO_PEN_68) select.add(new Option(`${pen.id.slice(3)} ${penName(pen)}`, pen.id))
+    select.add(new Option(t('Other pen …'), 'custom'))
+    select.value = custom ? 'custom' : slot.pen.id
     select.addEventListener('change', () => {
-      slot.pen = findPen(select.value) ?? { id: 'eigen', name: 'Eigener Stift', color: slot.pen.color }
+      slot.pen = findPen(select.value) ?? { id: 'custom', name: t('Custom pen'), color: slot.pen.color }
       penSet.value = ''
       pensChanged()
     })
 
     const eye = document.createElement('button')
     eye.type = 'button'
-    eye.textContent = slot.hidden ? 'Zeigen' : 'Ausblenden'
-    eye.title = 'Nur für die Vorschau, gespeichert werden immer alle Stifte'
+    eye.textContent = slot.hidden ? t('Show') : t('Hide')
+    eye.title = t('Only for the preview. Saved files always contain all pens.')
     eye.addEventListener('click', () => {
       slot.hidden = !slot.hidden
       storeSettings()
@@ -320,7 +393,7 @@ function renderPens() {
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.textContent = '×'
-    remove.ariaLabel = `${label} entfernen`
+    remove.ariaLabel = t('Remove {0}', label)
     remove.disabled = settings.slots.length === 1
     remove.addEventListener('click', () => {
       settings.slots.splice(i, 1)
@@ -333,7 +406,7 @@ function renderPens() {
     weight.min = '0'
     weight.max = '300'
     weight.value = String(slot.weight)
-    weight.ariaLabel = `${label}: Anteil`
+    weight.ariaLabel = t('{0}: range', label)
     weight.addEventListener('input', () => {
       slot.weight = weight.valueAsNumber
       storeSettings()
@@ -347,7 +420,7 @@ function renderPens() {
       name.type = 'text'
       name.value = slot.pen.name
       name.maxLength = 40
-      name.ariaLabel = `${label}: Name`
+      name.ariaLabel = t('{0}: name', label)
       name.addEventListener('input', () => {
         slot.pen = { ...slot.pen, name: name.value }
         storeSettings()
@@ -373,8 +446,7 @@ function redistribute() {
   updateStats()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Opening files
+// Open files
 
 async function openFile(file: File) {
   const name = file.name.toLowerCase()
@@ -389,11 +461,11 @@ async function openFile(file: File) {
     }
   } catch (error) {
     const reason = error instanceof Error && !name.match(/\.(jpe?g|png|webp|gif|bmp|avif)$/) ? ` ${error.message}` : ''
-    showMessage(`„${file.name}“ lässt sich nicht öffnen.${reason} Möglich sind Bilder (JPG, PNG, WebP …), SVG und DXF.`)
+    showMessage(t('Cannot open “{0}”.{1} You can open pictures (JPG, PNG, WebP …), SVG and DXF.', file.name, reason))
     return
   }
   if (next.kind === 'vector' && !next.vector.shapes.length) {
-    showMessage(`In „${file.name}“ ist nichts zu zeichnen.`)
+    showMessage(t('“{0}” contains nothing to draw.', file.name))
     return
   }
   if (source?.kind === 'raster') source.image.close()
@@ -404,7 +476,7 @@ async function openFile(file: File) {
   reference = null
   $('empty').hidden = true
   if (next.kind === 'vector' && next.vector.skipped.length) {
-    showMessage(`Nicht gezeichnet: ${next.vector.skipped.join(', ')}.`)
+    showMessage(t('Not drawn: {0}.', next.vector.skipped.join(', ')))
   }
   showStyle()
   restart()
@@ -424,7 +496,7 @@ function start() {
   if (!source || widthMm < 20 || heightMm < 20) {
     drawing = new Drawing()
     redistribute()
-    if (source) showMessage('Der Rand ist zu groß für dieses Papier.')
+    if (source) showMessage(t('The margin is too large for this paper.'))
     return
   }
   if (source.kind === 'vector') startVector(source.vector, widthMm, heightMm)
@@ -444,11 +516,12 @@ function startVector(vector: VectorSource, widthMm: number, heightMm: number) {
   drawing = layout.drawing
   redistribute()
   if (settings.originalSize && (layout.width > widthMm + 0.01 || layout.height > heightMm + 0.01)) {
-    showMessage(`Die Grafik ist ${Math.round(layout.width)} × ${Math.round(layout.height)} mm groß und wird am Papierrand abgeschnitten.`)
+    const size = [Math.round(layout.width), Math.round(layout.height)]
+    showMessage(t('The artwork is {0} × {1} mm. The paper edge cuts it off.', ...size))
   }
 }
 
-/** Image turned, center-cropped to the paper and scaled to the working resolution. */
+/** Turns the picture, cuts it to the paper format and sets its resolution. */
 function prepareImage(image: ImageBitmap, width: number, height: number): Uint8ClampedArray {
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -497,7 +570,7 @@ function startRaster(image: ImageBitmap, widthMm: number, heightMm: number) {
   worker.onmessage = (event: MessageEvent<WorkerMessage>) => receive(event.data)
   worker.onerror = () => {
     stopped()
-    showMessage('Die Berechnung ist abgebrochen. Bitte die Datei noch einmal öffnen.')
+    showMessage(t('The calculation stopped. Open the file again.'))
   }
   worker.postMessage(job, [job.rgba.buffer])
 }
@@ -534,7 +607,7 @@ function receive(message: WorkerMessage) {
   }
 }
 
-/** Finished or stopped early: hand out the pens for the lines that exist. */
+/** The calculation is complete, or the user stopped it. */
 function stopped() {
   worker?.terminate()
   worker = null
@@ -547,13 +620,12 @@ function showProgress(value: number) {
   box.hidden = false
   box.querySelector('progress')!.value = value
   box.querySelector('span')!.textContent =
-    `${Math.round(value * 100)} %, ${drawing.count.toLocaleString('de-AT')} Linien`
+    t('{0}, {1} lines', formatPercent(value * 100), formatNumber(drawing.count))
 }
 
-// ---------------------------------------------------------------------------------------------
-// Saving
+// Save files
 
-/** The finished drawing in the order the machine draws it, kept until something changes */
+/** The optimized drawing. The app keeps it until a value in `key` changes. */
 let planned: { key: unknown[]; path: ReturnType<typeof optimizePath> } | null = null
 
 function machinePath() {
@@ -570,12 +642,15 @@ function machinePath() {
   return planned.path
 }
 
+/** The pens with names in the current language, for the files */
+const namedPens = (): Pen[] => settings.slots.map(({ pen }) => ({ ...pen, name: penName(pen) }))
+
 function createGcode(onlyPen?: number) {
   const path = machinePath()
   return writeGcode(
     path.coords,
     path.pens,
-    settings.slots.map((s) => s.pen),
+    namedPens(),
     settings,
     onlyPen,
   )
@@ -600,11 +675,11 @@ function showStats(stats: GcodeStats | null) {
 function statRows(stats: GcodeStats): HTMLElement[] {
   const minutes = Math.round(stats.seconds / 60)
   const rows = [
-    ['Zeichenzeit ca.', minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`],
-    ['Strichlänge', `${Math.round(stats.drawMm / 1000)} m`],
-    ['Linien', stats.lines.toLocaleString('de-AT')],
-    ['Stift heben', `${stats.penLifts.toLocaleString('de-AT')} ×`],
-    ['Stifte einsetzen', `${stats.toolChanges} ×`],
+    [t('Drawing time approx.'), minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`],
+    [t('Line length'), `${Math.round(stats.drawMm / 1000)} m`],
+    [t('Lines'), formatNumber(stats.lines)],
+    [t('Pen lifts'), `${formatNumber(stats.penLifts)} ×`],
+    [t('Pen changes'), `${stats.toolChanges} ×`],
   ]
   return rows.flatMap(([term, value]) => {
     const dt = document.createElement('dt')
@@ -629,7 +704,7 @@ $('save').addEventListener('click', () => download(`${fileSafe(sourceName)}.gcod
 
 $('save-svg').addEventListener('click', () => {
   const path = machinePath()
-  const svg = writeSvg(path.coords, path.pens, settings.slots.map((s) => s.pen), settings)
+  const svg = writeSvg(path.coords, path.pens, namedPens(), settings)
   download(`${fileSafe(sourceName)}.svg`, new Blob([svg], { type: 'image/svg+xml' }))
 })
 
@@ -639,7 +714,7 @@ $('save-png').addEventListener('click', async () => {
   try {
     download(`${fileSafe(sourceName)}.png`, await renderPng(scene(), PNG_PX_PER_MM))
   } catch {
-    showMessage('Das Bild war zu groß für den Browser.')
+    showMessage(t('The picture is too large for the browser.'))
   } finally {
     button.disabled = false
   }
@@ -649,12 +724,12 @@ type DirectoryPicker = (options: { mode: 'readwrite' }) => Promise<FileSystemDir
 
 $('save-pens').addEventListener('click', async () => {
   const files = usedPens(segmentPens).map((pen) => ({
-    name: `${fileSafe(sourceName)}_pen${pen}_${fileSafe(gcodeName(settings.slots[pen].pen))}.gcode`,
+    name: `${fileSafe(sourceName)}_pen${pen}_${fileSafe(gcodeName(namedPens()[pen]))}.gcode`,
     text: createGcode(pen).text,
   }))
   const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker
   if (!picker) {
-    // Firefox and Safari cannot write into a folder
+    // Firefox and Safari cannot write to a folder.
     for (const file of files) download(file.name, file.text)
     return
   }
@@ -665,16 +740,15 @@ $('save-pens').addEventListener('click', async () => {
       await writable.write(file.text)
       await writable.close()
     }
-    showMessage(`${files.length} Dateien in „${folder.name}“ gespeichert.`)
+    showMessage(t('Saved {0} files in “{1}”.', files.length, folder.name))
   } catch (error) {
     if ((error as DOMException).name !== 'AbortError') {
-      showMessage('Speichern in diesen Ordner hat nicht geklappt. Bitte einen anderen Ordner wählen.')
+      showMessage(t('Cannot save to this folder. Select a different folder.'))
     }
   }
 })
 
-// ---------------------------------------------------------------------------------------------
-// Sending to the machine
+// Send to the machine
 
 const sendDialog = $<HTMLDialogElement>('send-dialog')
 const addressInput = $<HTMLInputElement>('address')
@@ -683,7 +757,7 @@ let onMachine = false
 let machineIdle = false
 let sending = false
 let statusTimer = 0
-/** Grows with every check, so a late answer for an old address or name is dropped */
+/** Number of the last check. The app ignores late answers from older checks. */
 let statusRun = 0
 
 servedByMachine().then((yes) => {
@@ -697,8 +771,10 @@ $('send').addEventListener('click', () => {
   addressInput.value = settings.address
   nameInput.value = machineFileName(fileSafe(sourceName))
   const first = usedPens(machinePath().pens)[0]
-  $('send-start').textContent =
-    `Beim Zeichnen fährt der BendArr sofort los: Papier einspannen und Weg frei machen. Er fährt zuerst die Endschalter an und wartet dann auf den ersten Stift (${gcodeName(settings.slots[first].pen)}).`
+  $('send-start').textContent = t(
+    'The BendArr moves immediately when you start the drawing. Attach the paper and clear the area. The machine homes first. Then it waits for the first pen ({0}).',
+    gcodeName(namedPens()[first]),
+  )
   $('send-error').hidden = true
   $('machine-status').textContent = ''
   machineIdle = false
@@ -740,10 +816,10 @@ async function checkMachine() {
 }
 
 const errorText = (error: unknown) =>
-  error instanceof MachineError ? error.message : 'Die Antwort des BendArr war nicht zu verstehen.'
+  error instanceof MachineError ? error.message : t('Cannot read the answer of the BendArr.')
 
 function recheckSoon() {
-  // The state belongs to the old address until the new one has answered
+  // The status is for the old address.
   machineIdle = false
   showSendButtons()
   clearTimeout(statusTimer)
@@ -762,7 +838,7 @@ async function send(draw: boolean) {
   if (sending) return
   sending = true
   $('send-error').hidden = true
-  $('machine-status').textContent = 'Wird hochgeladen …'
+  $('machine-status').textContent = t('Uploading …')
   showSendButtons()
   try {
     const name = machineFileName(nameInput.value)
@@ -770,10 +846,10 @@ async function send(draw: boolean) {
     sendDialog.close()
     showMessage(
       started
-        ? `Der BendArr beginnt mit „${name}“.`
+        ? t('The BendArr starts “{0}”.', name)
         : draw
-          ? `„${name}“ ist hochgeladen, aber der BendArr hat nicht begonnen. Bitte in Mainsail nachsehen.`
-          : `„${name}“ liegt jetzt auf dem BendArr.`,
+          ? t('The upload of “{0}” is complete, but the BendArr did not start. Check Mainsail.', name)
+          : t('“{0}” is now on the BendArr.', name),
     )
   } catch (error) {
     $('send-error').textContent = errorText(error)
@@ -786,11 +862,10 @@ async function send(draw: boolean) {
 $('send-upload').addEventListener('click', () => send(false))
 $('send-draw').addEventListener('click', () => send(true))
 sendDialog.querySelector('form')!.addEventListener('keydown', (e) => {
-  // Enter in a text field must not press a button
+  // Enter in a text field must not start the machine.
   if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault()
 })
 
-// ---------------------------------------------------------------------------------------------
 // Buttons, drag and drop
 
 function showMessage(text: string) {
@@ -841,6 +916,5 @@ window.addEventListener('drop', (e) => {
   if (e.dataTransfer?.files[0]) openFile(e.dataTransfer.files[0])
 })
 
-showStyle()
-renderPens()
-updatePaper()
+showLanguage()
+view.fit()

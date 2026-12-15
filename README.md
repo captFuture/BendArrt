@@ -1,60 +1,140 @@
 # BendArrt
 
-Macht aus Bildern, SVG- und DXF-Dateien Zeichnungen für den BendArr (Polargraph mit Klipper, `makelangelo_klipper`).
-Läuft komplett im Browser, Nachfolger von HexaBotArt (Processing).
+BendArrt changes pictures, SVG files and DXF files into drawings for the BendArr.
+The BendArr is a polargraph that uses Klipper and `makelangelo_klipper`.
+The app runs fully in the browser. It replaces HexaBotArt, which needs Processing.
 
-## Starten
+The app is for use on a PC. It sends the completed drawing to the BendArr through the network.
+A PC calculates the drawings much faster than a Raspberry Pi.
+
+The user interface is available in English and German. English is the default.
+Click "EN" or "DE" at the top of the panel to change the language.
+
+## Use the app on a PC
+
+Install Node.js first. Then open a terminal in the project folder and install the packages:
 
 ```
 npm install
+```
+
+Start the app:
+
+```
 npm run dev
 ```
 
-Dann die angezeigte Adresse öffnen. `npm run build` erzeugt in `dist/` fertige statische Dateien
-für einen beliebigen Webserver (ein Doppelklick auf `index.html` reicht nicht).
-`npm test` prüft unter anderem, dass das GCODE-Format dem von HexaBotArt entspricht.
+Open the address that the terminal shows. The default address is `http://localhost:5173`.
 
-## Zum BendArr
+### Make a drawing
 
-„An BendArr …“ lädt die Zeichnung über Moonraker hoch und startet sie auf Wunsch. Die Adresse wird
-im Fenster eingetragen (wie bei Mainsail, Port 7125 ist voreingestellt). In `.env.local` setzt
-`VITE_BENDARR=192.168.x.y` den Startwert für die eigene Entwicklung.
+1. Click "Open file" and select a picture, an SVG file or a DXF file.
+2. Select the paper, the style and the pens.
+3. Click "Save G-code" to save the file, or send the drawing to the BendArr.
 
-Die App kann auch auf dem Pi neben Mainsail laufen, dann ist keine Adresse nötig:
+### Send a drawing to the BendArr
+
+The PC and the BendArr must be in the same network.
+
+1. Click "Send to BendArr …".
+2. Enter the address of the machine. Use the same address as for Mainsail. The default port is 7125.
+3. Click "Upload only" to upload the file only.
+4. Click "Upload and draw" to upload the file and start the machine.
+
+**Warning:** The machine moves immediately after you click "Upload and draw".
+
+To set a default address, add this line to `.env.local`:
 
 ```
-npm run deploy -- benutzer@adresse
+VITE_BENDARR=192.168.x.y
 ```
 
-Das baut die App, kopiert sie per SSH nach `~/bendarrt` und richtet beim ersten Mal nginx auf
-Port 8090 ein (`pi/nginx.conf`). Mainsail, Klipper und Moonraker bleiben unverändert. Derselbe
-Befehl spielt später neue Versionen ein. Entfernen: `/etc/nginx/sites-enabled/bendarrt` und
-`~/bendarrt` löschen, dann `sudo systemctl reload nginx`.
+### Commands
 
-## Aufbau
+| Command | Result |
+|---|---|
+| `npm run dev` | Starts the app. |
+| `npm test` | Runs the tests. One test compares the G-code format with HexaBotArt. |
+| `npm run build` | Writes static files for a web server to `dist/`. |
 
-- `src/core/` Rechenkern ohne Browser-Abhängigkeiten
-  - `squiggle.ts` Zeichenstile „Original“ und „Quadrate“ (aus `PFM_original.pde`, `PFM_squares.pde`)
-  - `spiral.ts` Zeichenstil „Spirale“ (aus `PFM_spiral.pde`)
-  - `svgPath.ts` SVG-Pfade in Linien, `dxf.ts` DXF-Import (Y wird gespiegelt, HexaBotArt tat das nicht)
-  - `vector.ts` Vektorgrafik einpassen und Flächen schraffieren
-  - `svgExport.ts` SVG mit einer Ebene pro Stift
-  - `gcode.ts` Klipper-Ausgabe und Zeitschätzung
-  - `pens.ts` STABILO-Pen-68-Farben und Farbsets
-  - `drawing.ts` Linien und Verteilung auf die Stifte: nach der Helligkeit im Bild
-    (Original, Quadrate, Spirale) oder nach der ähnlichsten Farbe (SVG, DXF)
-  - `image.ts` Graustufen, Kontrast, Schärfen
-  - `optimize.ts` Reihenfolge der Linien pro Stift: kurze Leerfahrten, wenig Stiftheben
-- `src/moonraker.ts` Verbindung zum BendArr
-- `src/worker.ts` Berechnung im Hintergrund, `src/svgImport.ts` SVG lesen (Skripte werden entfernt)
-- `src/view.ts` Vorschau, `src/main.ts` Oberfläche
+## Optional: install the app on the Pi
 
-## Koordinaten
+This step is not necessary. It is for a Pi that runs the polardrawing fork of Klipper and Mainsail.
+Then you can open the app from each device in the network, without Node.js and without an address.
 
-mm, Ursprung in der Papiermitte, Y nach unten. `START_PRINT` legt den Ursprung in die Mitte der
-Zeichenfläche (650 × 950 mm). Gezeichnet wird vom hellsten (höchste Nummer) zum dunkelsten Stift (0).
+The Pi only supplies the page. The device that shows the page does the calculations.
+Thus, open the page on a PC. A browser on the Pi itself is slow.
 
-## Lizenz
+```
+npm run deploy -- user@address
+```
 
-GPL-3.0. Der Zeichenstil stammt aus HexaBotArt und
+This command does these steps:
+
+1. It builds the app.
+2. It copies the app to `~/bendarrt` through SSH.
+3. It adds an nginx site on port 8090 (`pi/nginx.conf`).
+
+Open `http://address:8090` after the installation.
+The command does not change Mainsail, Klipper or Moonraker. Use the same command to install an update.
+
+To remove the app from the Pi:
+
+1. Delete `/etc/nginx/sites-enabled/bendarrt` and `~/bendarrt`.
+2. Run `sudo systemctl reload nginx`.
+
+## Structure
+
+`src/core/` contains the calculations. These files do not use browser functions.
+
+| File | Function |
+|---|---|
+| `squiggle.ts` | Styles "Original" and "Squares" (from `PFM_original.pde` and `PFM_squares.pde`) |
+| `spiral.ts` | Style "Spiral" (from `PFM_spiral.pde`) |
+| `i18n.ts` | English and German texts |
+| `image.ts` | Grayscale, contrast and sharpness |
+| `drawing.ts` | Lines and pen selection |
+| `pens.ts` | STABILO Pen 68 colors and pen sets |
+| `svgPath.ts` | Changes SVG paths into lines |
+| `dxf.ts` | Reads DXF files and flips the Y axis |
+| `vector.ts` | Fits vector files to the paper and hatches areas |
+| `optimize.ts` | Sorts the lines of each pen to decrease travel and pen lifts |
+| `gcode.ts` | Klipper output and time estimate |
+| `svgExport.ts` | SVG output with one layer for each pen |
+
+`src/` contains the app.
+
+| File | Function |
+|---|---|
+| `main.ts` | User interface |
+| `view.ts` | Preview |
+| `worker.ts` | Calculates the drawing in the background |
+| `svgImport.ts` | Reads SVG files and removes scripts |
+| `moonraker.ts` | Connection to the BendArr |
+
+## Pen selection
+
+- For pictures, the brightness selects the pen. Dark areas get dark pens and dense lines.
+- For SVG and DXF files, each line gets the pen with the most similar color.
+
+## Coordinates
+
+- All dimensions are in millimeters.
+- The origin is the center of the paper. The Y axis points down.
+- `START_PRINT` sets the origin to the center of the drawing area (650 × 950 mm).
+- The machine starts with the lightest pen (highest number). It ends with the darkest pen (0).
+
+## License
+
+GPL-3.0. The drawing styles come from
+[HexaBotArt](https://github.com/captFuture/HexaBotArt).
 [Drawbot_image_to_gcode_v2](https://github.com/Scott-Cooper/Drawbot_image_to_gcode_v2).
+
+
+## Drawn on BendArr 
+
+A polargraph style drawing robot inspired by [Makelangelo](https://www.makelangelo.com/)
+
+Projects used
+[Klipper Polargraph fork](https://github.com/captFuture/bendarr_klipper).
+[Drawbot_image_to_gcode_v2](https://github.com/captFuture/bendarr_mainsail).
