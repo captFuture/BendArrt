@@ -1,5 +1,5 @@
 import './style.css'
-import { choosePens } from './core/colors'
+import { choosePens, suggestPen } from './core/colors'
 import { assignPens, Drawing, type PenMode } from './core/drawing'
 import { importDxf } from './core/dxf'
 import { gcodeName, usedPens, writeGcode, type GcodeStats } from './core/gcode'
@@ -17,7 +17,7 @@ import type { Job, RasterStyle, WorkerMessage } from './worker'
 const MACHINE = { width: 650, height: 950 }
 const PX_PER_MM = 2
 const PNG_PX_PER_MM = 6
-const MAX_PENS = 6
+const MAX_PENS = 12
 const MAX_LINES = 1_500_000
 
 const PAPERS = [
@@ -336,7 +336,8 @@ penSet.addEventListener('change', () => {
   pensChanged()
 })
 $('addpen').addEventListener('click', () => {
-  settings.slots.push({ pen: STABILO_PEN_68[0], weight: 100, hidden: false })
+  const { pen, at } = suggestPen(settings.slots.map((slot) => slot.pen))
+  settings.slots.splice(at, 0, { pen, weight: 100, hidden: false })
   penSet.value = ''
   pensChanged()
 })

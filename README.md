@@ -145,13 +145,15 @@ For pictures, set "Pens by" to one of these values:
 
 With "Colors of the picture", the app does these steps:
 
-1. It finds the STABILO pens that show the picture best. "Number of colors" sets the quantity (1 to 6).
+1. It finds the STABILO pens that show the picture best. "Number of colors" sets the quantity (1 to 12, the default is 6).
 2. It gives each area of the picture to one pen. Click "Source" to see the result.
 3. It draws each area with its pen. Light areas get fewer lines.
 
 You can select a different pen in the list. Then the app calculates the drawing again.
 Click "Find matching pens" to go back to the automatic selection.
 Use the style "Original" or "Squares" for this. "Spiral" causes many pen lifts.
+
+You can use 1 to 12 pens. Click "Add pen" to add a color between two pens in the list.
 
 For SVG and DXF files, each line gets the pen with the most similar color.
 

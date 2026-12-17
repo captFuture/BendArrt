@@ -19,6 +19,9 @@ const SPOT_RADIUS = 3
 /** A pixel keeps its pen if this number of pixels near it have the same pen. A line of 2 pixels has 14. */
 const SPOT_SIZE = 10
 
+/** Neon colors look different on the screen, thus the app does not suggest them. */
+const NORMAL_PENS = STABILO_PEN_68.filter((pen) => !pen.id.startsWith('68-0'))
+
 type Rgb = [number, number, number]
 
 const parse = (hex: string): Rgb => {
@@ -64,8 +67,7 @@ const levelColor = (level: number): Rgb => {
 
 /** Finds the pens that show the picture best, from dark to light. A small picture is sufficient. */
 export function choosePens(rgba: Uint8ClampedArray, tone: Tone, count: number): Pen[] {
-  // Neon colors look different on the screen, thus the search ignores them.
-  const candidates = STABILO_PEN_68.filter((pen) => !pen.id.startsWith('68-0'))
+  const candidates = NORMAL_PENS
   const pixels = adjust(rgba, tone)
   const amounts = new Map<number, number>()
   for (let i = 0; i < pixels.length; i += 4) {
@@ -117,6 +119,27 @@ export function choosePens(rgba: Uint8ClampedArray, tone: Tone, count: number): 
   }
   const lightness = (pen: Pen) => lab(pack(parse(pen.color)))[0]
   return chosen.map((pen) => candidates[pen]).sort((a, b) => lightness(a) - lightness(b))
+}
+
+/** Finds a new pen for the largest step in lightness. `at` is its position in the list. */
+export function suggestPen(pens: Pen[]): { pen: Pen; at: number } {
+  const labOf = (pen: Pen) => lab(pack(parse(pen.color)))
+  const unused = NORMAL_PENS.filter((pen) => !pens.some((used) => used.id === pen.id))
+  const sorted = pens.map((pen, i) => ({ color: labOf(pen), at: i + 1 })).sort((a, b) => a.color[0] - b.color[0])
+  const steps = sorted.map(({ color, at }, i) => {
+    // The white paper follows the lightest pen.
+    const next = sorted[i + 1]?.color ?? [100, color[1] / 2, color[2] / 2]
+    return { color, next, at }
+  })
+  steps.sort((a, b) => b.next[0] - b.color[0] - (a.next[0] - a.color[0]))
+  for (const { color, next, at } of steps) {
+    const middle = color.map((value, i) => (value + next[i]) / 2)
+    const quarter = (next[0] - color[0]) / 4
+    const error = (pen: Pen) => Math.hypot(...labOf(pen).map((value, i) => value - middle[i]))
+    const between = unused.filter((pen) => Math.abs(labOf(pen)[0] - middle[0]) <= quarter)
+    if (between.length) return { pen: between.reduce((a, b) => (error(b) < error(a) ? b : a)), at }
+  }
+  return { pen: unused[0], at: pens.length }
 }
 
 /** Gives each pixel a pen and calculates how much ink it needs. */
