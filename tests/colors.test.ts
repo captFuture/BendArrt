@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { choosePens, matchColors } from '../src/core/colors'
+import { choosePens, matchColors, suggestPen } from '../src/core/colors'
+import { lab } from '../src/core/drawing'
+import { findPen } from '../src/core/pens'
 import { squiggles } from '../src/core/squiggle'
 
 const W = 120
@@ -19,6 +21,17 @@ describe('picture colors', () => {
     expect(names[0]).toMatch(/blue|ultramarine/)
     expect(names[1]).toMatch(/red|carmine/)
     expect(names[2]).toBe('yellow')
+  })
+
+  it('suggests pens up to 12, all different, from dark to light', () => {
+    const pens = [findPen('68-46')!]
+    while (pens.length < 12) {
+      const { pen, at } = suggestPen(pens)
+      pens.splice(at, 0, pen)
+    }
+    expect(new Set(pens.map((pen) => pen.id)).size).toBe(12)
+    const lightness = pens.map((pen) => lab(parseInt(pen.color.slice(1), 16))[0])
+    expect(lightness).toEqual([...lightness].sort((a, b) => a - b))
   })
 
   it('gives each area one pen and leaves white empty', () => {
