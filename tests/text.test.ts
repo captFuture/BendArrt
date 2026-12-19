@@ -24,7 +24,7 @@ describe('text', () => {
       const f = font(file)
       expect(f.glyphs.size, file).toBeGreaterThan(90)
       expect(f.capHeight, file).toBeGreaterThan(300)
-      for (const letter of 'AaÄäÖöÜüß') expect(f.glyphs.get(letter)?.strokes.length, `${file} ${letter}`).toBeGreaterThan(0)
+      for (const letter of 'AaÄäÖöÜüßáéíóúàèìòùâêîôûëïÿ“”–—') expect(f.glyphs.get(letter)?.strokes.length, `${file} ${letter}`).toBeGreaterThan(0)
     }
   })
 
@@ -33,15 +33,9 @@ describe('text', () => {
     expect(boxes[0].y2 - boxes[0].y1).toBeCloseTo(30, 0)
   })
 
-  it('puts umlauts above the letter and replaces ß', () => {
+  it('replaces characters that the fonts do not have', () => {
     const sans = font('HersheySans1')
-    const plain = layoutText(sans, layer({ text: 'u' }))
-    const umlaut = layoutText(sans, layer({ text: 'ü' }))
-    expect(umlaut.lines.length).toBe(plain.lines.length + 2)
-    expect(umlaut.boxes[0].y1).toBeLessThan(plain.boxes[0].y1)
-    // A font without ß writes ss.
-    const noSharpS = { ...sans, glyphs: new Map([...sans.glyphs].filter(([c]) => c !== 'ß')) }
-    expect(layoutText(noSharpS, layer({ text: 'Grüße' })).bounds).toEqual(layoutText(sans, layer({ text: 'Grüsse' })).bounds)
+    expect(layoutText(sans, layer({ text: '„Max’s…' }))).toEqual(layoutText(sans, layer({ text: '"Max\'s...' })))
   })
 
   it('aligns and centers the lines', () => {

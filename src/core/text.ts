@@ -62,7 +62,6 @@ export function parseSvgFont(svg: string): Font {
   }
   const font = { glyphs, capHeight: 0, missing }
   font.capHeight = top(glyphs.get('H') ?? glyphs.get('X')) || 500
-  addAccents(font)
   return font
 }
 
@@ -81,63 +80,13 @@ function decodeEntities(text: string): string {
 
 const top = (glyph?: Glyph) => Math.max(0, ...(glyph?.strokes.flatMap((s) => s.filter((_, i) => i % 2 === 1)) ?? []))
 
-/** Accented letters for each accent */
-const ACCENTED: Record<string, string> = {
-  diaeresis: 'äÄöÖüÜëËïÏÿ',
-  acute: 'áÁéÉíÍóÓúÚ',
-  grave: 'àÀèÈìÌòÒùÙ',
-  circumflex: 'âÂêÊîÎôÔûÛ',
-}
-
-/** The fonts have no accents. Makes them from the base letter and a mark above it. */
-function addAccents(font: Font) {
-  for (const [accent, letters] of Object.entries(ACCENTED)) {
-    for (const letter of letters) {
-      if (font.glyphs.has(letter)) continue
-      const base = font.glyphs.get(letter.normalize('NFD')[0])
-      if (!base) continue
-      const height = top(base)
-      // Slanted letters: the mark goes above the top part of the letter.
-      const xs = base.strokes.flatMap((s) => s.filter((_, i) => i % 2 === 0 && s[i + 1] > height * 0.6))
-      const cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : base.advance / 2
-      const y = height + 90
-      font.glyphs.set(letter, { advance: base.advance, strokes: [...base.strokes, ...mark(accent, cx, y)] })
-    }
-  }
-}
-
-function mark(accent: string, cx: number, y: number): number[][] {
-  switch (accent) {
-    case 'diaeresis':
-      return [dot(cx - 70, y + 20), dot(cx + 70, y + 20)]
-    case 'acute':
-      return [[cx - 35, y, cx + 45, y + 110]]
-    case 'grave':
-      return [[cx + 35, y, cx - 45, y + 110]]
-    default:
-      return [[cx - 70, y, cx, y + 90, cx + 70, y]]
-  }
-}
-
-/** A small circle. A dot with zero length is not visible on the paper. */
-function dot(cx: number, cy: number, r = 22): number[] {
-  const points: number[] = []
-  for (let i = 0; i <= 8; i++) points.push(cx + r * Math.cos((i * Math.PI) / 4), cy + r * Math.sin((i * Math.PI) / 4))
-  return points
-}
-
 /** Characters that the fonts do not have */
 const REPLACE: Record<string, string> = {
-  ß: 'ss',
   ẞ: 'SS',
   '„': '"',
-  '“': '"',
-  '”': '"',
   '‚': "'",
   '‘': "'",
   '’': "'",
-  '–': '-',
-  '—': '-',
   '…': '...',
   ' ': ' ',
 }
