@@ -51,8 +51,10 @@ export function assignPens(
   colors: string[],
   /** Share of the lines to keep, 0..1 */
   share = 1,
+  /** The lines before `from` keep pen 0. The caller sets their pens. */
+  from = 0,
 ): Uint8Array {
-  const count = Math.round(drawing.count * share)
+  const count = from + Math.round((drawing.count - from) * share)
   const pens = new Uint8Array(count)
   const cache = new Map<number, number>()
   let pick: (tone: number) => number
@@ -83,13 +85,13 @@ export function assignPens(
       return best
     }
   }
-  for (let i = 0; i < count; i++) {
+  for (let i = from; i < count; i++) {
     const tone = drawing.tones[i]
     let pen = cache.get(tone)
     if (pen === undefined) cache.set(tone, (pen = pick(tone)))
     pens[i] = pen
   }
-  if (mode === 'brightness') smoothRuns(drawing.coords, pens)
+  if (mode === 'brightness') smoothRuns(drawing.coords.subarray(from * 4), pens.subarray(from))
   return pens
 }
 

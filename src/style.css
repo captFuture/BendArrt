@@ -27,7 +27,7 @@ h2 small { font-weight: 400; color: var(--soft); margin-left: 4px; }
 section { padding: 16px 18px; display: grid; gap: 10px; }
 section + section { border-top: 1px solid var(--line); }
 
-button, .button, select, input[type='number'], input[type='text'] {
+button, .button, select, textarea, input[type='number'], input[type='text'] {
   font: inherit; color: inherit; background: #fff; border: 1px solid #bfc5c2; border-radius: 6px; padding: 6px 10px; min-width: 0;
 }
 button, .button { cursor: pointer; white-space: nowrap; }
@@ -101,3 +101,8 @@ dialog label { display: grid; gap: 3px; color: var(--soft); font-size: 13px; }
 dialog label input { color: var(--ink); font-size: 14px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .actions [value='close'] { margin-right: auto; }
+#texts { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+#texts li { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+#texts textarea { width: 100%; resize: vertical; font-size: 15px; }
+.aligns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.aligns button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }

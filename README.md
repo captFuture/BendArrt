@@ -48,12 +48,47 @@ Open the address that the terminal shows. The default address is `http://localho
 
 ### Make a drawing
 
-1. Click "Open file" and select a picture, an SVG file or a DXF file.
+1. Click "Open file" and select a picture, an SVG file, a DXF file or a project (`.bendarr`).
 2. Select the paper, the style and the pens.
 3. Click "Save G-code" to save the file, or send the drawing to the BendArr.
 
 The app keeps your settings in the browser. Click "Reset to defaults" at the end of the panel to delete them.
 The language and the address of the machine stay.
+
+### Add text
+
+Click "Add text" in the "Text" section. You can add more than one text.
+Each text has these settings:
+
+- **Text:** Press Enter to start a new line.
+- **Font:** Eight single-stroke fonts. The pen draws each line one time.
+- **Pen:** One of the pens in the pen list.
+- **Letter height:** Height of the capital letters in mm.
+- **Alignment and line spacing:** For texts with more than one line.
+- **Position:** Drag the text in the drawing, or type the position of its center.
+- **Keep the picture away from the text:** The picture stops around each text line. "Free space" sets the distance.
+
+The fonts have no umlauts and accents. The app adds them to the letters.
+A warning shows if a text goes over the edge of the paper.
+You can also make a drawing with text only, without a picture.
+
+### Save a project
+
+Click "Save project" to save all of the work in one file with the extension `.bendarr`.
+To continue later, open the file with "Open file".
+
+A project file is JSON. It contains these parts:
+
+| Key | Content |
+|---|---|
+| `format`, `version` | `"bendarr-project"` and `1` |
+| `settings` | Paper, picture, style, pens and speeds |
+| `rotation` | Quarter turns of the picture (0 to 3) |
+| `texts` | The texts with their settings |
+| `source` | The opened file: name, type and content in Base64. `null` for text only. |
+
+The project does not keep the language and the address of the machine.
+Texts stay in the browser when you open a different picture.
 
 ### Send a drawing to the BendArr
 
@@ -125,6 +160,8 @@ To remove the app from the Pi:
 | `optimize.ts` | Sorts the lines of each pen to decrease travel and pen lifts |
 | `gcode.ts` | Klipper output and time estimate |
 | `svgExport.ts` | SVG output with one layer for each pen |
+| `text.ts` | Reads single-stroke fonts, sets text and removes the picture behind it |
+| `project.ts` | Reads and writes project files (`.bendarr`) |
 
 `src/` contains the app.
 
@@ -135,6 +172,8 @@ To remove the app from the Pi:
 | `worker.ts` | Calculates the drawing in the background |
 | `svgImport.ts` | Reads SVG files and removes scripts |
 | `moonraker.ts` | Connection to the BendArr |
+| `fonts.ts` | List of fonts. The browser loads a font when a text uses it. |
+| `fonts/` | The font files and their licenses |
 
 ## Pen selection
 
@@ -169,3 +208,4 @@ For SVG and DXF files, each line gets the pen with the most similar color.
 GPL-3.0. The drawing styles come from
 [HexaBotArt](https://github.com/captFuture/HexaBotArt) and
 [Drawbot_image_to_gcode_v2](https://github.com/Scott-Cooper/Drawbot_image_to_gcode_v2).
+The fonts in `src/fonts/` have their own licenses. See [src/fonts/README.md](src/fonts/README.md).

@@ -1,4 +1,16 @@
 import type { Drawing } from './core/drawing'
+import type { Box } from './core/text'
+
+/** Objects that the user can move with the mouse, for example texts */
+export interface Movable {
+  /** Index of the object at this point (mm), or -1 */
+  find(x: number, y: number): number
+  box(index: number): Box
+  lines(index: number): number[][]
+  /** Changes a movement, for example to snap to the center */
+  adjust(index: number, dx: number, dy: number): [number, number]
+  moved(index: number, dx: number, dy: number): void
+}
 
 export interface Scene {
   drawing: Drawing
@@ -27,10 +39,13 @@ export class PaperView {
   private job = 0
   private drawnTo = 0
   private settle = 0
+  private drag: { index: number; x: number; y: number; dx: number; dy: number; picture: HTMLCanvasElement } | null =
+    null
 
   constructor(
     private canvas: HTMLCanvasElement,
     private scene: () => Scene,
+    private movable?: Movable,
   ) {
     this.ctx = canvas.getContext('2d')!
     new ResizeObserver(() => this.resize()).observe(canvas)
@@ -48,11 +63,20 @@ export class PaperView {
     const pointers = new Map<number, PointerEvent>()
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId)
-      pointers.set(e.pointerId, e)
+      const [x, y] = this.toMm(e)
+      const index = pointers.size || this.scene().showReference ? -1 : (this.movable?.find(x, y) ?? -1)
+      if (index >= 0) this.drag = { index, x, y, dx: 0, dy: 0, picture: this.copy() }
+      else pointers.set(e.pointerId, e)
     })
     canvas.addEventListener('pointermove', (e) => {
+      if (this.drag) return this.dragTo(e)
       const before = pointers.get(e.pointerId)
-      if (!before) return
+      if (!before) {
+        const [x, y] = this.toMm(e)
+        const over = !this.scene().showReference && (this.movable?.find(x, y) ?? -1) >= 0
+        canvas.style.cursor = over ? 'move' : ''
+        return
+      }
       const other = [...pointers.values()].find((p) => p.pointerId !== e.pointerId)
       pointers.set(e.pointerId, e)
       if (other) {
@@ -68,9 +92,58 @@ export class PaperView {
       }
     })
     for (const type of ['pointerup', 'pointercancel'] as const) {
-      canvas.addEventListener(type, (e) => pointers.delete(e.pointerId))
+      canvas.addEventListener(type, (e) => {
+        pointers.delete(e.pointerId)
+        const drag = this.drag
+        if (!drag) return
+        this.drag = null
+        if (type === 'pointerup' && (drag.dx || drag.dy)) this.movable!.moved(drag.index, drag.dx, drag.dy)
+        else this.redraw()
+      })
     }
     canvas.addEventListener('dblclick', () => this.fit())
+  }
+
+  /** Point on the paper in mm */
+  private toMm(e: MouseEvent): [number, number] {
+    const box = this.canvas.getBoundingClientRect()
+    return [(e.clientX - box.left - this.x) / this.scale, (e.clientY - box.top - this.y) / this.scale]
+  }
+
+  private copy() {
+    const copy = document.createElement('canvas')
+    copy.width = this.canvas.width
+    copy.height = this.canvas.height
+    copy.getContext('2d')!.drawImage(this.canvas, 0, 0)
+    return copy
+  }
+
+  /** Shows the moved object above the old picture. The app draws all again after the movement. */
+  private dragTo(e: PointerEvent) {
+    const drag = this.drag!
+    const movable = this.movable!
+    const [x, y] = this.toMm(e)
+    ;[drag.dx, drag.dy] = movable.adjust(drag.index, x - drag.x, y - drag.y)
+    this.clear()
+    this.ctx.drawImage(drag.picture, 0, 0)
+    this.toPaper()
+    const ctx = this.ctx
+    ctx.translate(drag.dx, drag.dy)
+    ctx.strokeStyle = '#b80e3a'
+    ctx.lineWidth = Math.max(this.scene().penWidth, 1.5 / this.scale)
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    for (const line of movable.lines(drag.index)) {
+      ctx.moveTo(line[0], line[1])
+      for (let i = 2; i < line.length; i += 2) ctx.lineTo(line[i], line[i + 1])
+    }
+    ctx.stroke()
+    const b = movable.box(drag.index)
+    ctx.lineWidth = 1 / this.scale
+    ctx.setLineDash([4 / this.scale, 4 / this.scale])
+    ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1)
+    ctx.setLineDash([])
   }
 
   fit() {
@@ -84,6 +157,10 @@ export class PaperView {
     this.y = (h + top - bottom) / 2
     this.fitted = true
     this.redraw()
+  }
+
+  zoomLevel() {
+    return this.scale
   }
 
   zoomCenter(factor: number) {
@@ -104,10 +181,7 @@ export class PaperView {
     this.x = this.x * f + dx
     this.y = this.y * f + dy
     const r = devicePixelRatio
-    const copy = document.createElement('canvas')
-    copy.width = this.canvas.width
-    copy.height = this.canvas.height
-    copy.getContext('2d')!.drawImage(this.canvas, 0, 0)
+    const copy = this.copy()
     this.clear()
     this.ctx.drawImage(copy, dx * r, dy * r, copy.width * f, copy.height * f)
     clearTimeout(this.settle)

@@ -5,9 +5,12 @@ import { importDxf } from './core/dxf'
 import { gcodeName, usedPens, writeGcode, type GcodeStats } from './core/gcode'
 import { formatNumber, formatPercent, isText, language, setLanguage, t, type Language, type Text } from './core/i18n'
 import { optimizePath } from './core/optimize'
+import { PROJECT_EXTENSION, ProjectError, readProject, writeProject } from './core/project'
 import { findPen, PEN_SETS, penName, STABILO_PEN_68, type Pen } from './core/pens'
 import { writeSvg } from './core/svgExport'
+import { clipOutside, grow, layoutText, type Align, type Box, type TextLayer, type TextLayout } from './core/text'
 import { layoutVector, type VectorSource } from './core/vector'
+import { FONTS, loadFont } from './fonts'
 import { fileExists, MachineError, machineFileName, machineStatus, moonrakerUrl, servedByMachine, upload } from './moonraker'
 import { importSvg } from './svgImport'
 import { PaperView, renderPng, type Scene } from './view'
@@ -78,9 +81,19 @@ const pageTexts = findPageTexts()
 type Source = { kind: 'raster'; image: ImageBitmap } | { kind: 'vector'; vector: VectorSource }
 
 let source: Source | null = null
+/** The opened file, for project files */
+let sourceFile: File | null = null
 let sourceName = ''
 let rotation = 0
+/** The lines of the picture, without the texts */
+let picture = new Drawing()
+/** The texts, then the picture outside of the free space of the texts */
 let drawing = new Drawing()
+let texts = loadTexts()
+let textLayouts: TextLayout[] = []
+/** The text of each text line. The text lines come first in `drawing`. */
+let textOfLine = new Uint16Array(0)
+let freeSpace: Box[] = []
 let segmentPens: Uint8Array = new Uint8Array(0)
 let reference: HTMLCanvasElement | null = null
 let showReference = false
@@ -104,7 +117,23 @@ const scene = (): Scene => ({
   reference,
   showReference,
 })
-const view = new PaperView($<HTMLCanvasElement>('view'), scene)
+const view = new PaperView($<HTMLCanvasElement>('view'), scene, {
+  find: (x, y) =>
+    textLayouts.findLastIndex(({ bounds: b }) => x >= b.x1 - 3 && x <= b.x2 + 3 && y >= b.y1 - 3 && y <= b.y2 + 3),
+  box: (i) => textLayouts[i].bounds,
+  lines: (i) => textLayouts[i].lines,
+  adjust: (i, dx, dy) => {
+    // The text snaps to the vertical center line of the paper.
+    const x = texts[i].x + dx
+    return [Math.abs(x) < 4 / Math.max(0.5, view.zoomLevel()) ? -texts[i].x : dx, dy]
+  },
+  moved: (i, dx, dy) => {
+    texts[i].x = Math.round((texts[i].x + dx) * 10) / 10
+    texts[i].y = Math.round((texts[i].y + dy) * 10) / 10
+    textsChanged(0)
+    renderTexts()
+  },
+})
 
 const currentStyle = () => (source?.kind === 'vector' ? 'vector' : settings.style)
 
@@ -136,6 +165,44 @@ function storeSettings() {
     localStorage.setItem(STORAGE, JSON.stringify(settings))
   } catch {
     // Private mode does not keep settings.
+  }
+}
+
+const TEXT_STORAGE = 'bendarrt.texts'
+
+function loadTexts(): TextLayer[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(TEXT_STORAGE) ?? '[]')
+    if (Array.isArray(stored)) return stored.map(checkText)
+  } catch {
+    // Start without texts.
+  }
+  return []
+}
+
+function storeTexts() {
+  try {
+    localStorage.setItem(TEXT_STORAGE, JSON.stringify(texts))
+  } catch {
+    // Private mode does not keep texts.
+  }
+}
+
+/** Makes a text from a file or the storage complete and valid. */
+function checkText(value: Partial<TextLayer>): TextLayer {
+  const number = (v: unknown, fallback: number, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
+  return {
+    text: typeof value.text === 'string' ? value.text : '',
+    font: FONTS.some((f) => f.id === value.font) ? value.font! : FONTS[0].id,
+    size: number(value.size, 25, 2, 300),
+    align: (['left', 'center', 'right'] as const).find((a) => a === value.align) ?? 'center',
+    lineSpacing: number(value.lineSpacing, 1.7, 0.8, 4),
+    x: number(value.x, 0, -2000, 2000),
+    y: number(value.y, 0, -2000, 2000),
+    pen: Math.round(number(value.pen, 0, 0, MAX_PENS - 1)),
+    keepFree: value.keepFree !== false,
+    space: number(value.space, 5, 0, 50),
   }
 }
 
@@ -173,10 +240,246 @@ function showLanguage() {
   renderPenSets()
   showStyle()
   renderPens()
+  renderTexts()
   showPaperWarning()
   updateStats()
   $('message').hidden = true
 }
+
+// Texts
+
+let textTimer = 0
+let textRun = 0
+
+/** Lays out the texts again. The picture does not change. */
+function textsChanged(delay = 150) {
+  storeTexts()
+  showEmpty()
+  clearTimeout(textTimer)
+  textTimer = window.setTimeout(async () => {
+    const run = ++textRun
+    const fonts = await Promise.all(texts.map((text) => loadFont(text.font)))
+    if (run !== textRun) return
+    textLayouts = texts.map((text, i) => layoutText(fonts[i], text))
+    showTextWarnings()
+    combine()
+  }, delay)
+}
+
+/** Puts the texts and the picture into one drawing. */
+function combine() {
+  const next = new Drawing()
+  const owner: number[] = []
+  textLayouts.forEach((layout, i) => {
+    for (const line of layout.lines) {
+      next.addPolyline(line)
+      while (owner.length < next.count) owner.push(i)
+    }
+  })
+  textOfLine = Uint16Array.from(owner)
+  freeSpace = textLayouts.flatMap((layout, i) => (texts[i].keepFree ? layout.boxes.map((b) => grow(b, texts[i].space)) : []))
+  addPicture(next, 0)
+  drawing = next
+  redistribute()
+}
+
+/** Adds the picture lines from `from` to the drawing, outside of the free space. */
+function addPicture(target: Drawing, from: number) {
+  const c = picture.coords
+  for (let i = from; i < picture.count; i++) {
+    const at = i * 4
+    const tone = picture.tones[i]
+    if (!freeSpace.length) target.add(c[at], c[at + 1], c[at + 2], c[at + 3], tone)
+    else clipOutside(c[at], c[at + 1], c[at + 2], c[at + 3], freeSpace, (x1, y1, x2, y2) => target.add(x1, y1, x2, y2, tone))
+  }
+}
+
+const textPen = (text: TextLayer) => Math.min(text.pen, settings.slots.length - 1)
+
+function newText(): TextLayer {
+  return checkText({
+    text: t('Best wishes!'),
+    y: Math.round(settings.paperHeight * 0.35),
+    size: Math.round(Math.max(6, Math.min(30, settings.paperWidth / 30))),
+  })
+}
+
+$('addtext').addEventListener('click', () => {
+  texts.push(newText())
+  textsChanged(0)
+  renderTexts()
+  $('texts').querySelector<HTMLTextAreaElement>('li:last-child textarea')?.focus()
+})
+
+/** Shows the hint for an empty page, if there is nothing to draw */
+function showEmpty() {
+  $('empty').hidden = !!source || texts.length > 0
+}
+
+/** The pen must stay on the paper. */
+function showTextWarnings() {
+  const hw = settings.paperWidth / 2
+  const hh = settings.paperHeight / 2
+  $('texts')
+    .querySelectorAll<HTMLElement>('.warning')
+    .forEach((warning, i) => {
+      const outside = textLayouts[i]?.boxes.some((b) => b.x1 < -hw || b.x2 > hw || b.y1 < -hh || b.y2 > hh)
+      warning.hidden = !outside
+    })
+}
+
+function renderTexts() {
+  const list = $('texts')
+  list.replaceChildren()
+  texts.forEach((text, i) => {
+    const item = document.createElement('li')
+    const label = t('Text {0}', i + 1)
+    const changed = () => textsChanged()
+
+    const area = document.createElement('textarea')
+    area.rows = 3
+    area.value = text.text
+    area.ariaLabel = label
+    area.spellcheck = false
+    area.addEventListener('input', () => {
+      text.text = area.value
+      changed()
+    })
+
+    const font = document.createElement('select')
+    font.ariaLabel = t('Font')
+    for (const f of FONTS) font.add(new Option(f.name, f.id))
+    font.value = text.font
+    font.addEventListener('change', () => {
+      text.font = font.value
+      changed()
+    })
+
+    const pen = document.createElement('select')
+    pen.ariaLabel = t('Pen')
+    settings.slots.forEach((slot, p) => pen.add(new Option(`${t('Pen {0}', p + 1)}: ${penName(slot.pen)}`, String(p))))
+    pen.value = String(textPen(text))
+    pen.addEventListener('change', () => {
+      text.pen = Number(pen.value)
+      storeTexts()
+      redistribute()
+    })
+
+    const slider = (name: Text, key: 'size' | 'lineSpacing' | 'space', min: number, max: number, step: number, unit: string) => {
+      const box = document.createElement('label')
+      box.className = 'slider'
+      const output = document.createElement('output')
+      const input = document.createElement('input')
+      input.type = 'range'
+      Object.assign(input, { min, max, step, value: String(text[key]) })
+      const show = () => (output.textContent = formatNumber(text[key]) + unit)
+      input.addEventListener('input', () => {
+        text[key] = input.valueAsNumber
+        show()
+        changed()
+      })
+      show()
+      box.append(`${t(name)} `, output, input)
+      return box
+    }
+
+    const aligns = document.createElement('div')
+    aligns.className = 'aligns'
+    aligns.role = 'group'
+    aligns.ariaLabel = t('Alignment')
+    for (const [value, name] of [['left', 'Left'], ['center', 'Center'], ['right', 'Right']] as [Align, Text][]) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = t(name)
+      button.ariaPressed = String(text.align === value)
+      button.addEventListener('click', () => {
+        text.align = value
+        aligns.querySelectorAll('button').forEach((b) => (b.ariaPressed = String(b === button)))
+        changed()
+      })
+      aligns.append(button)
+    }
+
+    const position = document.createElement('div')
+    position.className = 'pair'
+    for (const [axis, name, half] of [
+      ['x', 'From the left mm', settings.paperWidth / 2],
+      ['y', 'From the top mm', settings.paperHeight / 2],
+    ] as ['x' | 'y', Text, number][]) {
+      const box = document.createElement('label')
+      const input = document.createElement('input')
+      input.type = 'number'
+      input.step = '1'
+      input.value = String(Math.round((text[axis] + half) * 10) / 10)
+      input.addEventListener('input', () => {
+        if (input.value === '' || !Number.isFinite(input.valueAsNumber)) return
+        text[axis] = input.valueAsNumber - half
+        changed()
+      })
+      box.append(t(name), input)
+      position.append(box)
+    }
+
+    const free = document.createElement('label')
+    free.className = 'check'
+    const freeBox = document.createElement('input')
+    freeBox.type = 'checkbox'
+    freeBox.checked = text.keepFree
+    const space = slider('Free space', 'space', 0, 30, 1, ' mm')
+    space.hidden = !text.keepFree
+    freeBox.addEventListener('change', () => {
+      text.keepFree = freeBox.checked
+      space.hidden = !text.keepFree
+      changed()
+    })
+    free.append(freeBox, t('Keep the picture away from the text'))
+
+    const actions = document.createElement('div')
+    actions.className = 'pair'
+    const center = document.createElement('button')
+    center.type = 'button'
+    center.textContent = t('Center horizontally')
+    center.addEventListener('click', () => {
+      text.x = 0
+      textsChanged(0)
+      renderTexts()
+    })
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.textContent = t('Remove text')
+    remove.addEventListener('click', () => {
+      texts.splice(i, 1)
+      textsChanged(0)
+      renderTexts()
+    })
+    actions.append(center, remove)
+
+    const fontRow = document.createElement('div')
+    fontRow.className = 'pair'
+    fontRow.append(font, pen)
+
+    const warning = document.createElement('p')
+    warning.className = 'warning'
+    warning.hidden = true
+    warning.textContent = t('The text goes over the edge of the paper. Make it smaller or move it.')
+
+    item.append(
+      area,
+      warning,
+      fontRow,
+      slider('Letter height', 'size', 3, 200, 1, ' mm'),
+      aligns,
+      slider('Line spacing', 'lineSpacing', 1, 3, 0.1, ' ×'),
+      position,
+      free,
+      space,
+      actions,
+    )
+    list.append(item)
+  })
+  showTextWarnings()
+}
+
 
 for (const choice of ['en', 'de'] as const) {
   $(`lang-${choice}`).addEventListener('click', () => {
@@ -225,6 +528,7 @@ function bindBoolean(key: BooleanKey, changed: () => void) {
 
 const paperChanged = () => {
   updatePaper()
+  renderTexts()
   restart()
 }
 bindNumber('paperWidth', paperChanged)
@@ -349,6 +653,7 @@ $('evenpens').addEventListener('click', () => {
 function pensChanged() {
   storeSettings()
   renderPens()
+  renderTexts()
   applyPens()
 }
 
@@ -481,14 +786,18 @@ function renderPens() {
   showShares()
 }
 
-const choosePenOfLines = (share = 1) =>
-  assignPens(
+function choosePenOfLines(share = 1) {
+  const pens = assignPens(
     drawing,
     penMode(),
     settings.slots.map((s) => s.weight),
     settings.slots.map((s) => s.pen.color),
     share,
+    textOfLine.length,
   )
+  textOfLine.forEach((text, i) => (pens[i] = textPen(texts[text])))
+  return pens
+}
 
 function redistribute() {
   segmentPens = choosePenOfLines(settings.share / 100)
@@ -499,6 +808,12 @@ function redistribute() {
 // Open files
 
 async function openFile(file: File) {
+  if (file.name.toLowerCase().endsWith(PROJECT_EXTENSION)) return openProject(file)
+  sourceName = file.name.replace(/\.[^.]+$/, '')
+  await openSource(file)
+}
+
+async function openSource(file: File, project?: { rotation: number }) {
   const name = file.name.toLowerCase()
   let next: Source
   try {
@@ -520,22 +835,77 @@ async function openFile(file: File) {
   }
   if (source?.kind === 'raster') source.image.close()
   source = next
-  sourceName = file.name.replace(/\.[^.]+$/, '')
-  rotation = 0
+  sourceFile = file
+  rotation = project?.rotation ?? 0
   $('message').hidden = true
   reference = null
-  $('empty').hidden = true
+  showEmpty()
   if (next.kind === 'vector' && next.vector.skipped.length) {
     showMessage(t('Not drawn: {0}.', next.vector.skipped.join(', ')))
   }
   showStyle()
-  if (matchesPicture()) findPens()
+  // A project keeps its pens.
+  if (matchesPicture() && !project) findPens()
   else restart()
 }
 
+async function openProject(file: File) {
+  let project
+  try {
+    project = readProject(await file.text())
+  } catch (error) {
+    const reason = error instanceof ProjectError && error.message === 'newer version'
+      ? t('It comes from a newer version of BendArrt.')
+      : ''
+    showMessage(t('“{0}” is not a BendArrt project.{1}', file.name, reason && ` ${reason}`))
+    return
+  }
+  const { language, address } = settings
+  const stored = project.settings as Partial<Settings>
+  Object.assign(settings, structuredClone(defaults), stored, { language, address })
+  const slots = (list: unknown) =>
+    Array.isArray(list) && list.length
+      ? list.slice(0, MAX_PENS).map((slot: Slot) => ({ ...slot, pen: findPen(slot.pen?.id) ?? slot.pen }))
+      : null
+  settings.slots = slots(stored.slots) ?? structuredClone(defaults.slots)
+  settings.otherSlots = slots(stored.otherSlots)
+  storeSettings()
+  texts = project.texts.map(checkText)
+  storeTexts()
+  paperSelect.value = ''
+  penSet.value = ''
+  sourceName = file.name.slice(0, -PROJECT_EXTENSION.length)
+  showLanguage()
+  view.fit()
+  textsChanged(0)
+  if (project.source) {
+    const { data, name, type } = project.source
+    await openSource(new File([data as Uint8Array<ArrayBuffer>], name, { type }), { rotation: project.rotation })
+  } else {
+    if (source?.kind === 'raster') source.image.close()
+    source = null
+    sourceFile = null
+    reference = null
+    showStyle()
+    start()
+  }
+}
+
+$('save-project').addEventListener('click', async () => {
+  const { language: _, address: __, ...kept } = settings
+  const data = sourceFile ? new Uint8Array(await sourceFile.arrayBuffer()) : null
+  const text = writeProject({
+    settings: kept,
+    rotation,
+    texts,
+    source: sourceFile && data && { name: sourceFile.name, type: sourceFile.type, data },
+  })
+  download(`${fileName()}${PROJECT_EXTENSION}`, new Blob([text], { type: 'application/json' }))
+})
+
 function restart() {
   clearTimeout(startTimer)
-  if (source) startTimer = window.setTimeout(start, source.kind === 'vector' ? 60 : 200)
+  startTimer = window.setTimeout(start, source?.kind === 'raster' ? 200 : 60)
 }
 
 function start() {
@@ -545,8 +915,8 @@ function start() {
   const widthMm = settings.paperWidth - 2 * settings.margin
   const heightMm = settings.paperHeight - 2 * settings.margin
   if (!source || widthMm < 20 || heightMm < 20) {
-    drawing = new Drawing()
-    redistribute()
+    picture = new Drawing()
+    combine()
     if (source) showMessage(t('The margin is too large for this paper.'))
     return
   }
@@ -564,8 +934,8 @@ function startVector(vector: VectorSource, widthMm: number, heightMm: number) {
     hatchAngle: settings.hatchAngle,
     penWidth: settings.penWidth,
   })
-  drawing = layout.drawing
-  redistribute()
+  picture = layout.drawing
+  combine()
   if (settings.originalSize && (layout.width > widthMm + 0.01 || layout.height > heightMm + 0.01)) {
     const size = [Math.round(layout.width), Math.round(layout.height)]
     showMessage(t('The artwork is {0} × {1} mm. The paper edge cuts it off.', ...size))
@@ -592,8 +962,8 @@ function prepareImage(image: ImageBitmap, width: number, height: number): Uint8C
 }
 
 function startRaster(image: ImageBitmap, widthMm: number, heightMm: number) {
-  drawing = new Drawing()
-  redistribute()
+  picture = new Drawing()
+  combine()
   const width = Math.round(widthMm * PX_PER_MM)
   const height = Math.round(heightMm * PX_PER_MM)
   const job: Job = {
@@ -641,12 +1011,14 @@ function receive(message: WorkerMessage) {
   }
   let at = 0
   let tone = 0
+  const from = picture.count
   for (const length of message.lengths) {
     const lines = Math.max(0, length - 1)
-    drawing.addPolyline(message.points.subarray(at, at + length * 2), message.tones.slice(tone, tone + lines))
+    picture.addPolyline(message.points.subarray(at, at + length * 2), message.tones.slice(tone, tone + lines))
     at += length * 2
     tone += lines
   }
+  addPicture(drawing, from)
   if (message.done) {
     stopped()
   } else {
@@ -740,6 +1112,7 @@ function statRows(stats: GcodeStats): HTMLElement[] {
 }
 
 const fileSafe = (name: string) => name.replace(/[^\p{L}\p{N}_-]+/gu, '_')
+const fileName = () => fileSafe(sourceName) || 'BendArrt'
 
 function download(name: string, content: string | Blob) {
   const link = document.createElement('a')
@@ -749,19 +1122,19 @@ function download(name: string, content: string | Blob) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
 }
 
-$('save').addEventListener('click', () => download(`${fileSafe(sourceName)}.gcode`, createGcode().text))
+$('save').addEventListener('click', () => download(`${fileName()}.gcode`, createGcode().text))
 
 $('save-svg').addEventListener('click', () => {
   const path = machinePath()
   const svg = writeSvg(path.coords, path.pens, namedPens(), settings)
-  download(`${fileSafe(sourceName)}.svg`, new Blob([svg], { type: 'image/svg+xml' }))
+  download(`${fileName()}.svg`, new Blob([svg], { type: 'image/svg+xml' }))
 })
 
 $('save-png').addEventListener('click', async () => {
   const button = $<HTMLButtonElement>('save-png')
   button.disabled = true
   try {
-    download(`${fileSafe(sourceName)}.png`, await renderPng(scene(), PNG_PX_PER_MM))
+    download(`${fileName()}.png`, await renderPng(scene(), PNG_PX_PER_MM))
   } catch {
     showMessage(t('The picture is too large for the browser.'))
   } finally {
@@ -773,7 +1146,7 @@ type DirectoryPicker = (options: { mode: 'readwrite' }) => Promise<FileSystemDir
 
 $('save-pens').addEventListener('click', async () => {
   const files = usedPens(segmentPens).map((pen) => ({
-    name: `${fileSafe(sourceName)}_pen${pen}_${fileSafe(gcodeName(namedPens()[pen]))}.gcode`,
+    name: `${fileName()}_pen${pen}_${fileSafe(gcodeName(namedPens()[pen]))}.gcode`,
     text: createGcode(pen).text,
   }))
   const picker = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker
@@ -818,7 +1191,7 @@ const machineBase = () => (onMachine ? '' : moonrakerUrl(addressInput.value))
 
 $('send').addEventListener('click', () => {
   addressInput.value = settings.address
-  nameInput.value = machineFileName(fileSafe(sourceName))
+  nameInput.value = machineFileName(fileName())
   const first = usedPens(machinePath().pens)[0]
   $('send-start').textContent = t(
     'The BendArr moves immediately when you start the drawing. Attach the paper and clear the area. The machine homes first. Then it waits for the first pen ({0}).',

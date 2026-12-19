@@ -14,7 +14,7 @@
           <button id="lang-en" type="button" lang="en" aria-label="English">EN</button>
           <button id="lang-de" type="button" lang="de" aria-label="Deutsch">DE</button>
         </div>
-        <label class="button primary">Open file<input id="file" class="file" type="file" accept="image/*,.svg,.dxf" /></label>
+        <label class="button primary">Open file<input id="file" class="file" type="file" accept="image/*,.svg,.dxf,.bendarr" /></label>
       </header>
 
       <div class="panel">
@@ -82,6 +82,13 @@
         </section>
 
         <section>
+          <h2>Text</h2>
+          <ol id="texts"></ol>
+          <button id="addtext" type="button">Add text</button>
+          <p class="hint">Drag a text in the drawing to move it.</p>
+        </section>
+
+        <section>
           <h2>Machine</h2>
           <div class="pair">
             <label>Drawing mm/min<input id="drawFeed" type="number" min="100" max="18000" step="100" /></label>
@@ -105,13 +112,14 @@
           <button id="save-svg" type="button" disabled>SVG</button>
           <button id="save-png" type="button" disabled>PNG</button>
         </div>
+        <button id="save-project" type="button" title="Picture, texts and all settings in one file">Save project</button>
       </footer>
     </aside>
 
     <main id="stage">
       <canvas id="view"></canvas>
       <div id="empty">
-        <p><strong>Drop a file here</strong>Pictures (JPG, PNG, WebP …) or vector files (SVG, DXF).<br />This device does all calculations.</p>
+        <p><strong>Drop a file here</strong>Pictures (JPG, PNG, WebP …), vector files (SVG, DXF) or BendArrt projects.<br />This device does all calculations.</p>
       </div>
       <div class="toolbar" role="group" aria-label="View">
         <button id="show-drawing" type="button" aria-pressed="true">Drawing</button>
