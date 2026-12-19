@@ -5,6 +5,16 @@ The BendArr is a polargraph that uses a fork of Klipper.
 The app runs in the browser on a PC. It sends the completed drawing to the BendArr through the network.
 The user interface is available in English and German.
 
+![The BendArr on a wall. It draws a cartoon man with a Christmas hat.](docs/images/machine.jpg)
+
+## Demo
+
+Click a picture to play the video.
+
+| Teaser | Time-lapse of a color drawing | Live progress in Mainsail |
+|---|---|---|
+| [![Video: the machine draws](docs/images/video-teaser.jpg)](https://photos.app.goo.gl/NUXufekdrvziJG9o9) | [![Video: time-lapse of a color drawing](docs/images/video-timelapse.jpg)](https://photos.app.goo.gl/zFBhGa5ba5vvDR4n6) | [![Video: Mainsail shows the live progress](docs/images/video-mainsail.jpg)](https://photos.app.goo.gl/KeGymtc9MzKfx7wv9) |
+
 ## The BendArr project
 
 [Makelangelo](https://www.makelangelo.com/) inspired the design of the BendArr.
@@ -20,6 +30,10 @@ To install the machine software, read the
 [polardrawing guide](https://github.com/captFuture/bendarr_klipper/blob/master/polardrawing/README.md) in `bendarr_klipper`.
 
 ## Hardware
+
+| Pen holder with servo | Motor and belt | Drawing with one pen |
+|---|---|---|
+| ![Pen holder with servo, pen and belts](docs/images/gondola.jpg) | ![Stepper motor and belt at the end of the wall part](docs/images/motor.jpg) | ![Pen holder in front of a black drawing](docs/images/drawing.jpg) |
 
 The folder [BendArrHardware](BendArrHardware) contains the print files for version 1 of the machine:
 
