@@ -5,6 +5,8 @@ The BendArr is a polargraph that uses a fork of Klipper.
 The app runs in the browser on a PC. It sends the completed drawing to the BendArr through the network.
 The user interface is available in English and German.
 
+Current version: 1.0.0
+
 ![The BendArr on a wall. It draws a cartoon man with a Christmas hat.](docs/images/machine.jpg)
 
 ## Demo
@@ -121,6 +123,47 @@ To continue later, open the file with "Open file".
 
 The project does not keep the language and the address of the machine.
 Texts stay in the browser when you open a different picture.
+
+### Preview
+
+The right side of the app shows a preview of the drawing on the paper.
+
+- **Drawing:** Shows the lines that the machine draws.
+- **Source:** Shows the picture. With "Colors of the picture", it shows the area of each pen.
+- **−, + and Fit:** Zoom out, zoom in, or show all of the paper.
+- **Hide and Show:** These buttons in the pen list remove a pen from the preview or show it again.
+  The saved files always contain all pens.
+
+The panel shows the approximate drawing time, the line length, the number of lines, the pen lifts and the pen changes.
+
+### Save files
+
+| Button | Result |
+|---|---|
+| Save G-code | One G-code file with all pens. |
+| Per pen | One G-code file for each pen. In Chrome and Edge, you select a folder. Other browsers download the files one by one. |
+| SVG | The lines of the drawing as an SVG file. |
+| PNG | A picture of the drawing with 6 pixels for each mm. |
+| Video | A video of the drawing. See [Save a video](#save-a-video). |
+| Save project | All of the work in one `.bendarr` file. See [Save a project](#save-a-project). |
+
+"Save G-code" and "Per pen" are available only if the drawing fits on the machine.
+
+### Save a video
+
+The video shows how the machine draws the picture: line by line, pen by pen, in the order of the G-code.
+Use it to show a drawing before the machine draws it.
+
+1. Click "Video".
+2. Enter the time of the drawing in seconds (5 to 600, the default is 20).
+3. Click "Record video".
+
+The recording runs in real time. Keep the tab open and visible until the end.
+At the end, the finished drawing stays visible for 1.5 seconds and the browser saves the file.
+Click "Stop recording" or "Close" to stop.
+
+The longer side of the video has 1280 pixels and the video has 30 frames per second.
+The browser selects the format: MP4 if possible, otherwise WebM.
 
 ### Send a drawing to the BendArr
 
