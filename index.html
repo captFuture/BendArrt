@@ -112,7 +112,10 @@
           <button id="save-svg" type="button" disabled>SVG</button>
           <button id="save-png" type="button" disabled>PNG</button>
         </div>
-        <button id="save-project" type="button" title="Picture, texts and all settings in one file">Save project</button>
+        <div class="pair">
+          <button id="save-video" type="button" disabled title="Video of the drawing, line by line">Video</button>
+          <button id="save-project" type="button" title="Picture, texts and all settings in one file">Save project</button>
+        </div>
       </footer>
     </aside>
 
@@ -147,6 +150,19 @@
           <button value="close">Close</button>
           <button id="send-upload" type="button">Upload only</button>
           <button id="send-draw" class="primary" type="button">Upload and draw</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="video-dialog" aria-labelledby="video-title">
+      <form method="dialog">
+        <h2 id="video-title">Video of the drawing</h2>
+        <label>Time of the drawing in seconds<input id="video-seconds" type="number" min="5" max="600" step="1" value="20" /></label>
+        <p class="hint">The video shows the lines in the order of the machine. The recording runs in real time. Keep this tab open and visible.</p>
+        <progress id="video-progress" max="1" value="0" hidden></progress>
+        <p id="video-error" class="warning" role="alert" hidden></p>
+        <div class="actions">
+          <button id="video-close" value="close">Close</button>
+          <button id="video-start" class="primary" type="button">Record video</button>
         </div>
       </form>
     </dialog>

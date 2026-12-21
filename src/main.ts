@@ -13,6 +13,7 @@ import { layoutVector, type VectorSource } from './core/vector'
 import { FONTS, loadFont } from './fonts'
 import { fileExists, MachineError, machineFileName, machineStatus, moonrakerUrl, servedByMachine, upload } from './moonraker'
 import { importSvg } from './svgImport'
+import { recordVideo, videoType } from './video'
 import { PaperView, renderPng, type Scene } from './view'
 import type { Job, RasterStyle, WorkerMessage } from './worker'
 
@@ -20,6 +21,8 @@ import type { Job, RasterStyle, WorkerMessage } from './worker'
 const MACHINE = { width: 650, height: 950 }
 const PX_PER_MM = 2
 const PNG_PX_PER_MM = 6
+/** Pixels of the longer side of a video */
+const VIDEO_SIZE = 1280
 const MAX_PENS = 12
 const MAX_LINES = 1_500_000
 
@@ -1090,6 +1093,7 @@ function showStats(stats: GcodeStats | null) {
   $<HTMLButtonElement>('save-pens').disabled = !stats || !paperFits()
   $<HTMLButtonElement>('save-svg').disabled = !stats
   $<HTMLButtonElement>('save-png').disabled = !stats
+  $<HTMLButtonElement>('save-video').disabled = !stats
   $('stats').replaceChildren(...(stats ? statRows(stats) : []))
 }
 
@@ -1139,6 +1143,59 @@ $('save-png').addEventListener('click', async () => {
     showMessage(t('The picture is too large for the browser.'))
   } finally {
     button.disabled = false
+  }
+})
+
+// Video of the drawing
+
+const videoDialog = $<HTMLDialogElement>('video-dialog')
+const videoStart = $<HTMLButtonElement>('video-start')
+let videoRun: AbortController | null = null
+
+$('save-video').addEventListener('click', () => {
+  $('video-error').hidden = true
+  $('video-progress').hidden = true
+  if (!videoType()) {
+    $('video-error').textContent = t('This browser cannot record videos.')
+    $('video-error').hidden = false
+  }
+  videoStart.disabled = !videoType()
+  videoDialog.showModal()
+})
+
+videoDialog.addEventListener('close', () => videoRun?.abort())
+
+videoStart.addEventListener('click', async () => {
+  if (videoRun) return videoRun.abort()
+  const run = (videoRun = new AbortController())
+  const progress = $<HTMLProgressElement>('video-progress')
+  const seconds = Math.max(5, Math.min(600, Number($<HTMLInputElement>('video-seconds').value) || 20))
+  $('video-error').hidden = true
+  progress.value = 0
+  progress.hidden = false
+  videoStart.textContent = t('Stop recording')
+  try {
+    const path = machinePath()
+    const drawn = { ...scene(), drawing: { coords: path.coords } as Drawing, segmentPens: path.pens }
+    const { blob, extension } = await recordVideo(drawn, {
+      seconds,
+      size: VIDEO_SIZE,
+      hold: 1.5,
+      fps: 30,
+      onProgress: (done) => (progress.value = done),
+      signal: run.signal,
+    })
+    download(`${fileName()}.${extension}`, blob)
+    videoDialog.close()
+  } catch (error) {
+    if (!run.signal.aborted) {
+      $('video-error').textContent = t('The recording failed.')
+      $('video-error').hidden = false
+    }
+  } finally {
+    videoRun = null
+    progress.hidden = true
+    videoStart.textContent = t('Record video')
   }
 })
 

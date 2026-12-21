@@ -96,6 +96,16 @@ const GERMAN = {
   Close: 'Schließen',
   'Upload only': 'Nur hochladen',
   'Upload and draw': 'Hochladen und zeichnen',
+  Video: 'Video',
+  'Video of the drawing, line by line': 'Video der Zeichnung, Linie für Linie',
+  'Video of the drawing': 'Video der Zeichnung',
+  'Time of the drawing in seconds': 'Dauer der Zeichnung in Sekunden',
+  'The video shows the lines in the order of the machine. The recording runs in real time. Keep this tab open and visible.':
+    'Das Video zeigt die Linien in der Reihenfolge der Maschine. Die Aufnahme läuft in Echtzeit. Lassen Sie diesen Tab offen und sichtbar.',
+  'Record video': 'Video aufnehmen',
+  'Stop recording': 'Aufnahme stoppen',
+  'This browser cannot record videos.': 'Dieser Browser kann keine Videos aufnehmen.',
+  'The recording failed.': 'Die Aufnahme ist fehlgeschlagen.',
 
   // Paper and pens
   'Full BendArr, 65 × 95 cm': 'BendArr ganz, 65 × 95 cm',
